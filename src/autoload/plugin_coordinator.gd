@@ -59,7 +59,27 @@ func discover_plugins():
 			push_error("Failed to parse %s's plugin.json" % plugin_path)
 			continue
 
-		_plugins.append(Plugin.new(plugin_json, plugin_path))
+		var plugin: Plugin = Plugin.new(plugin_json, plugin_path)
+		_plugins.append(plugin)
+		_migrate_conf_dir(plugin)
+
+
+# A renamed plugin's config dir is named after its old name, see "previous_names" in plugin.json.
+# Controllers use the snake cased plugin name as their config dir.
+func _migrate_conf_dir(plugin: Plugin) -> void:
+	var new_dir: String = get_plugin_path(plugin.plugin_name.to_snake_case())
+	for previous_name in plugin.previous_names:
+		var old_dir: String = get_plugin_path(previous_name.to_snake_case())
+		if old_dir == new_dir or not DirAccess.dir_exists_absolute(old_dir):
+			continue
+		if DirAccess.dir_exists_absolute(new_dir):
+			push_warning(
+				"Plugin %s: Not moving %s, %s already exists" % [plugin.plugin_name, old_dir, new_dir]
+			)
+			return
+		if DirAccess.rename_absolute(old_dir, new_dir) != OK:
+			push_error("Plugin %s: Failed to move %s to %s" % [plugin.plugin_name, old_dir, new_dir])
+		return
 
 
 func _runtime_load_plugins():
@@ -106,9 +126,24 @@ func load_activated_plugins():
 		push_error("Wrong plugins.json config type")
 		get_tree().quit(1)
 
+	var renamed: bool = false
 	for plugin in _plugins:
-		if config.has(plugin.plugin_name):
-			plugin.set_activated(config[plugin.plugin_name])
+		for stored_name in [plugin.plugin_name] + plugin.previous_names:
+			if config.has(stored_name):
+				plugin.set_activated(config[stored_name])
+				renamed = renamed or stored_name != plugin.plugin_name
+				break
+	if renamed:
+		save_activated_plugins()
+
+
+## Returns the current name of a plugin that may have been stored under a previous name, see
+## "previous_names" in plugin.json.
+func resolve_plugin_name(plugin_name: String) -> String:
+	for plugin in _plugins:
+		if plugin_name in plugin.previous_names:
+			return plugin.plugin_name
+	return plugin_name
 
 
 func get_conf_dir(plugin_name: String) -> String:
@@ -260,6 +295,8 @@ func _reinit() -> void:
 
 class Plugin:
 	var plugin_name: String
+	## Names the plugin had before, so configs stored under them keep working.
+	var previous_names: Array[String] = []
 	var plugin_description: String
 	var plugin_version: String
 	var min_api_version: String
@@ -356,6 +393,8 @@ class Plugin:
 			plugin_version = dict["version"]
 		if dict.has("min_api_version"):
 			min_api_version = dict["min_api_version"]
+		if dict.has("previous_names"):
+			previous_names.assign(dict["previous_names"])
 
 
 class PluginActionDefinition:
@@ -487,7 +526,7 @@ class PluginAction:
 
 	func deserialize(dict: Dictionary) -> void:
 		controller = dict["controller"]
-		plugin = dict["plugin"]
+		plugin = PluginCoordinator.resolve_plugin_name(dict["plugin"])
 		func_name = dict["func_name"]
 		blocking = dict["blocking"]
 		args = dict["args"]
