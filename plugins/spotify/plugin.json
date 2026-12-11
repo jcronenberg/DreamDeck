@@ -1,0 +1,8 @@
+{
+  "plugin_name": "Spotify",
+  "previous_names": ["Spotify Panel"],
+  "description": "Shows and controls the current Spotify playback of an authorized account in a panel, with a song browser to search and play music, sessions, and optional playback on this device through Soloist.",
+  "icon_path": "icons/spotify.png",
+  "version": "0.3.0",
+  "min_api_version": "0.1.0"
+}
