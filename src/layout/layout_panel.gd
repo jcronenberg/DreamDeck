@@ -53,7 +53,7 @@ func deserialize(config: Dictionary):
 		uuid = config["UUID"]
 		name = uuid
 		scene = config["Scene"]
-		plugin = config["Plugin"]
+		plugin = PluginCoordinator.resolve_plugin_name(config["Plugin"])
 		panel_name = config["Panel Name"]
 		load_scene()
 		return
@@ -61,7 +61,7 @@ func deserialize(config: Dictionary):
 	uuid = config["UUID"]
 	name = uuid
 	scene = config["scene"]
-	plugin = config["plugin"]
+	plugin = PluginCoordinator.resolve_plugin_name(config["plugin"])
 	panel_name = config["panel_name"]
 
 	load_scene()
