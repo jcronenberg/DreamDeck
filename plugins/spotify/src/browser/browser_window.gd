@@ -7,7 +7,6 @@ extends Window
 
 const SIZE_RATIO: float = 0.85
 const TOAST_DURATION: float = 3.0
-const BACKGROUND_COLOR: Color = Color(0.09, 0.09, 0.09)
 const SIDEBAR_WIDTH: float = 180.0
 # Between the sidebar entries and its scrollbar, while that's shown
 const SIDEBAR_SCROLLBAR_GAP: int = 2
@@ -17,6 +16,9 @@ const CONTENT_COLOR: Color = Color(1, 1, 1, 0.04)
 const ROW_HOVER_COLOR: Color = Color(1, 1, 1, 0.06)
 const ROW_PRESSED_COLOR: Color = Color(1, 1, 1, 0.1)
 const CORNER_RADIUS: int = 8
+const LOGO: Texture2D = preload("res://plugins/spotify/icons/spotify.png")
+const LOGO_SIZE: int = 26
+const LOGO_TITLE_GAP: int = 10
 const SESSION_DIALOG_WIDTH: int = 560
 # Longer names get shortened in the dialog's button
 const SESSION_BUTTON_NAME_LENGTH: int = 28
@@ -78,6 +80,7 @@ func _init(spotify_controller: SpotifyController) -> void:
 	controller = spotify_controller
 	image_cache = controller.image_cache
 	title = "Spotify"
+	theme_type_variation = &"LargeWindow"
 	min_size = Vector2i(480, 360)
 	close_requested.connect(hide)
 
@@ -120,11 +123,18 @@ func _init(spotify_controller: SpotifyController) -> void:
 	_set_root_view(_search_view)
 
 
+func _ready() -> void:
+	_set_up_title_bar()
+
+
 ## Shows the window, or brings it to the front if already shown.
 func open() -> void:
 	if not _shown_before:
 		_shown_before = true
 		popup_centered_ratio(SIZE_RATIO)
+		# Centers the title bar and the content together, the title bar sits above the position
+		var title_height: int = get_theme_constant("title_height")
+		position.y = maxi(position.y - int(title_height / 2.0), title_height)
 	else:
 		show()
 	grab_focus()
@@ -493,6 +503,25 @@ func _create_theme() -> Theme:
 	return browser_theme
 
 
+# Overrides, not theme items, so the session dialog keeps its own centered title
+func _set_up_title_bar() -> void:
+	var logo_image: Image = LOGO.get_image()
+	# The logo has no mipmaps, it would look jagged scaled down while drawing
+	logo_image.resize(LOGO_SIZE, LOGO_SIZE, Image.INTERPOLATE_LANCZOS)
+	var frame: TitleBarFrame = TitleBarFrame.new(
+		get_theme_stylebox("embedded_border"), ImageTexture.create_from_image(logo_image)
+	)
+	frame.title = title
+	frame.title_height = get_theme_constant("title_height")
+	frame.font = get_theme_font("title_font")
+	frame.font_size = get_theme_font_size("title_font_size")
+	frame.font_color = get_theme_color("title_color")
+	for style_name in ["embedded_border", "embedded_unfocused_border"]:
+		add_theme_stylebox_override(style_name, frame)
+	# The frame draws the title on the left instead
+	add_theme_color_override("title_color", Color.TRANSPARENT)
+
+
 func _create_rounded_style(color: Color) -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = color
@@ -501,17 +530,11 @@ func _create_rounded_style(color: Color) -> StyleBoxFlat:
 
 
 func _build_ui() -> void:
-	var background: PanelContainer = PanelContainer.new()
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = BACKGROUND_COLOR
-	background.add_theme_stylebox_override("panel", style)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(background)
-
 	var margin: MarginContainer = MarginContainer.new()
 	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 8)
-	background.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(margin)
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)
 	margin.add_child(vbox)
@@ -909,3 +932,45 @@ func _on_player_command_response(
 		on_failed.call()
 	else:
 		show_toast(SpotifyRequestQueue.error_text(response_code, data))
+
+
+## The theme's window frame, with the Spotify logo and the title on the left of the title bar.
+class TitleBarFrame:
+	extends StyleBox
+
+	var title: String = ""
+	var title_height: int = 0
+	var font: Font
+	var font_size: int = 16
+	var font_color: Color = Color.WHITE
+
+	var _frame: StyleBox
+	var _logo: Texture2D
+	# How far the frame reaches past the content on the left
+	var _frame_margin: float = 0.0
+
+	func _init(frame: StyleBox, logo: Texture2D) -> void:
+		_frame = frame
+		_logo = logo
+		var flat_frame: StyleBoxFlat = frame as StyleBoxFlat
+		if flat_frame:
+			_frame_margin = flat_frame.expand_margin_left
+
+	# [param rect] is the window's content, the title bar sits above it
+	func _draw(to_canvas_item: RID, rect: Rect2) -> void:
+		_frame.draw(to_canvas_item, rect)
+		var center_y: float = rect.position.y - title_height / 2.0
+		# The same inset from the top and the left
+		var left: float = rect.position.x - _frame_margin + (title_height - LOGO_SIZE) / 2.0
+		var logo_rect: Rect2 = Rect2(left, center_y - LOGO_SIZE / 2.0, LOGO_SIZE, LOGO_SIZE)
+		_logo.draw_rect(to_canvas_item, logo_rect, false, SpotifyTheme.ACCENT_COLOR)
+		var baseline: float = center_y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
+		font.draw_string(
+			to_canvas_item,
+			Vector2(left + LOGO_SIZE + LOGO_TITLE_GAP, baseline),
+			title,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			font_size,
+			font_color
+		)

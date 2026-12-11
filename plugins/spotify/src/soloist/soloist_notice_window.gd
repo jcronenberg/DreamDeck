@@ -9,7 +9,6 @@ extends Window
 signal settings_requested
 
 const WINDOW_SIZE: Vector2i = Vector2i(560, 260)
-const BACKGROUND_COLOR: Color = Color(0.09, 0.09, 0.09)
 
 var _message_label: Label = Label.new()
 var _download_button: Button = Button.new()
@@ -37,17 +36,11 @@ func show_notice(message: String, show_download: bool) -> void:
 
 
 func _build_ui() -> void:
-	var background: PanelContainer = PanelContainer.new()
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = BACKGROUND_COLOR
-	background.add_theme_stylebox_override("panel", style)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(background)
-
 	var margin: MarginContainer = MarginContainer.new()
 	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 16)
-	background.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(margin)
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 16)
 	margin.add_child(vbox)
