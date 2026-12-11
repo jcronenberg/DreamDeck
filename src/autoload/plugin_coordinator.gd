@@ -216,6 +216,9 @@ func edit_panel(panel: LayoutPanel):
 	var instance: PluginSceneBase = panel.get_plugin_instance()
 	if instance:
 		instance.edit_config()
+		PopupManager.set_title(
+			"%s settings" % (panel.panel_name if not panel.panel_name.is_empty() else panel.scene)
+		)
 
 
 func get_plugin_actions() -> Array[PluginActionDefinition]:
@@ -236,6 +239,7 @@ func add_panel(leaf: DockableLayoutPanel, source_container: DockableContainer = 
 	var new_panel_editor: NewPanelEditor = NewPanelEditor.new()
 	new_panel_editor.target_layout = target
 	PopupManager.init_popup([new_panel_editor], new_panel_editor.save)
+	PopupManager.set_title("New panel")
 
 
 # Performs a complete re-initialization.

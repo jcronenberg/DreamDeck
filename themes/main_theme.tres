@@ -9,6 +9,8 @@
 [ext_resource type="Texture2D" uid="uid://cq10hkgs58nqr" path="res://resources/icons/checked_disabled.svg" id="2_uyrs3"]
 [ext_resource type="FontFile" uid="uid://dyc3tr0jemihe" path="res://fonts/roboto/roboto_italic.ttf" id="3_si0jc"]
 [ext_resource type="FontFile" uid="uid://chaul44u4i772" path="res://fonts/roboto/robotomono_regular.ttf" id="4_0ds26"]
+[ext_resource type="Texture2D" path="res://resources/icons/window_close.svg" id="5_wclose"]
+[ext_resource type="Texture2D" path="res://resources/icons/window_close_pressed.svg" id="6_wclosep"]
 
 [sub_resource type="StyleBoxFlat" id="5"]
 bg_color = Color(1, 1, 1, 0.0470588)
@@ -210,19 +212,40 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_2ia3h"]
-bg_color = Color(0.270588, 0.266667, 0.290196, 1)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-expand_margin_left = 5.0
-expand_margin_top = 35.0
-expand_margin_right = 5.0
-expand_margin_bottom = 5.0
+bg_color = Color(0.0705882, 0.0705882, 0.0705882, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+expand_margin_left = 6.0
+expand_margin_top = 56.0
+expand_margin_right = 6.0
+expand_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_lgwin"]
+bg_color = Color(0.0705882, 0.0705882, 0.0705882, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+expand_margin_left = 6.0
+expand_margin_top = 56.0
+expand_margin_right = 6.0
+expand_margin_bottom = 6.0
+shadow_color = Color(0, 0, 0, 0.5)
+shadow_size = 24
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dlgbg"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.0705882, 0.0705882, 0.0705882, 1)
 
 [resource]
 default_font = ExtResource("1_orbee")
 default_font_size = 20
+AcceptDialog/styles/panel = SubResource("StyleBoxFlat_dlgbg")
 Button/colors/font_color = Color(1, 1, 1, 1)
 Button/colors/font_color_disabled = Color(1, 1, 1, 1)
 Button/colors/font_color_focus = Color(1, 1, 1, 1)
@@ -259,6 +282,9 @@ HSlider/styles/grabber_area = SubResource("StyleBoxFlat_mfpw8")
 HSlider/styles/grabber_area_highlight = SubResource("8")
 HSlider/styles/slider = SubResource("9")
 HSplitContainer/constants/autohide = 0
+LargeWindow/base_type = &"Window"
+LargeWindow/styles/embedded_border = SubResource("StyleBoxFlat_lgwin")
+LargeWindow/styles/embedded_unfocused_border = SubResource("StyleBoxFlat_lgwin")
 LayoutTabContainer/base_type = &"TabContainer"
 LayoutTabContainer/styles/panel = SubResource("StyleBoxEmpty_j0ya6")
 LineEdit/styles/focus = SubResource("24")
@@ -292,5 +318,12 @@ SolidPanel/styles/panel = SubResource("30")
 TabContainer/styles/panel = SubResource("StyleBoxEmpty_s8cd6")
 TooltipPanel/styles/panel = SubResource("StyleBoxFlat_1mjdo")
 VSplitContainer/constants/autohide = 0
+Window/colors/title_color = Color(1, 1, 1, 0.6)
+Window/constants/close_h_offset = 46
+Window/constants/close_v_offset = 52
+Window/constants/title_height = 56
+Window/font_sizes/title_font_size = 18
+Window/icons/close = ExtResource("5_wclose")
+Window/icons/close_pressed = ExtResource("6_wclosep")
 Window/styles/embedded_border = SubResource("StyleBoxFlat_2ia3h")
 Window/styles/embedded_unfocused_border = SubResource("StyleBoxFlat_2ia3h")

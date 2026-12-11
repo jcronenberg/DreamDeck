@@ -64,6 +64,7 @@ func _on_settings_button_pressed() -> void:
 	settings_vbox.add_child(import_button)
 
 	PopupManager.init_popup([settings_vbox], _on_settings_confirmed)
+	PopupManager.set_title("Settings")
 
 
 func _on_settings_confirmed() -> bool:
@@ -74,6 +75,7 @@ func _on_settings_confirmed() -> bool:
 func _on_plugins_button_pressed() -> void:
 	var plugins_popup: PluginsPopup = PLUGINS_POPUP_SCENE.instantiate()
 	PopupManager.init_popup([plugins_popup])
+	PopupManager.set_title("Plugins")
 
 
 func _on_backup_button_pressed() -> void:

@@ -59,4 +59,9 @@ func _on_activate_check_button_toggled(_toggled: bool) -> void:
 
 
 func _on_settings_button_pressed() -> void:
-	_plugins[_current_plugin].get_loader()._on_settings_button_pressed()
+	var plugin: PluginCoordinator.Plugin = _plugins[_current_plugin]
+	var stack_size: int = PopupManager.get_stack_size()
+	plugin.get_loader()._on_settings_button_pressed()
+	# Only if the loader opened its settings in the popup
+	if PopupManager.get_stack_size() > stack_size:
+		PopupManager.set_title("%s settings" % plugin.plugin_name)
