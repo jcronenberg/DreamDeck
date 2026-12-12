@@ -69,6 +69,7 @@ func open_editor(new_button: bool = false) -> void:
 		_on_popup_confirmed,
 		func _on_cancel() -> void: button_pressed = false
 	)
+	PopupManager.set_title("New button" if new_button else "Button settings")
 
 
 func _on_new_action_requested() -> void:

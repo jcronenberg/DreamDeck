@@ -67,6 +67,7 @@ func push_stack_item(
 		var stack_item: StackItem = _create_stack_item(scenes, confirm_callable, cancel_callable)
 		_popup.set_cancel_text("Back")
 		_popup_stack.push_back(stack_item)
+		_update_title()
 
 
 ## Pops the current stack item.
@@ -81,8 +82,23 @@ func pop_stack_item() -> void:
 		_popup.set_selected_control_id(_popup_stack.back().previously_selected_control_id)
 		if _popup_stack.size() == 1:
 			_popup.set_cancel_text("Cancel")
+		_update_title()
 	else:
 		_popup.hide()
+
+
+## Sets the title of the popup's current level. Levels pushed after it show it as well, until they
+## set their own.
+func set_title(title: String) -> void:
+	if _popup_stack.is_empty():
+		return
+	_popup_stack.back().title = title
+	_update_title()
+
+
+## The number of levels in the popup, 0 if it's closed.
+func get_stack_size() -> int:
+	return _popup_stack.size()
 
 
 ## Get currently selected control in popup.
@@ -120,6 +136,7 @@ func _set_current_popup(
 
 	_popup_stack = [_create_stack_item(scenes, confirm_callable, cancel_callable)]
 	_popup.set_cancel_text("Cancel")
+	_update_title()
 	_popup.show()
 
 
@@ -132,6 +149,14 @@ func _create_stack_item(
 	stack_item.cancel_callable = cancel_callable
 	_popup.set_scene(stack_item.control_nodes)
 	return stack_item
+
+
+func _update_title() -> void:
+	var title: String = ""
+	for stack_item in _popup_stack:
+		if not stack_item.title.is_empty():
+			title = stack_item.title
+	_popup.title = title
 
 
 func _on_popup_confirmed() -> void:
@@ -180,6 +205,7 @@ class SimpleWindow:
 	var _scene_parent: TabContainer = TabContainer.new()
 
 	func _init() -> void:
+		theme_type_variation = &"LargeWindow"
 		set_size(Vector2(1000, 600))
 		set_initial_position(Window.WINDOW_INITIAL_POSITION_CENTER_PRIMARY_SCREEN)
 
@@ -257,6 +283,7 @@ class SimpleWindow:
 
 class StackItem:
 	var control_nodes: Array[Control]
+	var title: String = ""
 	var confirm_callable: Callable
 	var cancel_callable: Callable
 	## When a stack item gets selected again, this ensures we stay on the same tab

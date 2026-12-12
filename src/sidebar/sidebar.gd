@@ -60,6 +60,7 @@ func _on_exited_edit_mode() -> void:
 
 func _on_settings_button_pressed() -> void:
 	_macroboard.edit_config()
+	PopupManager.set_title("Sidebar settings")
 
 
 func _on_sidebar_visibility_changed() -> void:
