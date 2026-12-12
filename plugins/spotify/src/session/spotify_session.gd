@@ -569,16 +569,36 @@ func _apply_player_options(data: Dictionary) -> void:
 	)
 
 
-func _play_current() -> void:
+func _play_current(with_context: bool = true) -> void:
 	running = true
 	_session_context_known = false
 	_grace_until_ticks = Time.get_ticks_msec() + COMMAND_GRACE_MS
-	var body: String = JSON.stringify({"uris": [order.current()["uri"]]})
+	var uri: String = order.current()["uri"]
+	var context_uri: String = _context_of(order.current()["key"]) if with_context else ""
+	var body: Dictionary = {"uris": [uri]}
+	if not context_uri.is_empty():
+		body = {"context_uri": context_uri, "offset": {"uri": uri}}
 	_command_api.send_player_request(
-		"/me/player/play", _on_play_response, HTTPClient.METHOD_PUT, body
+		"/me/player/play",
+		_on_play_response.bind(not context_uri.is_empty()),
+		HTTPClient.METHOD_PUT,
+		JSON.stringify(body)
 	)
 	_fill()
 	_on_state_changed()
+
+
+# The album or playlist to play the entry of [param key] in. A plain song list becomes a
+# spotify:webapi: context, which Soloist can't take over when playback gets transferred to it.
+func _context_of(key: String) -> String:
+	var item: Dictionary = _find_item(int(key.get_slice(":", 0)))
+	var index: int = int(key.get_slice(":", 1))
+	if item.is_empty() or index >= item["tracks"].size():
+		return ""
+	if item["type"] in ["album", "playlist"] and not str(item["uri"]).is_empty():
+		return item["uri"]
+	var album_id: String = str(item["tracks"][index].get("album", {}).get("id", ""))
+	return "" if album_id.is_empty() else "spotify:album:" + album_id
 
 
 # Queues songs in Spotify until lookahead are pending.
@@ -600,13 +620,17 @@ func _fill() -> void:
 		_on_state_changed()
 
 
-func _on_play_response(response_code: int, data: Variant) -> void:
+func _on_play_response(response_code: int, data: Variant, with_context: bool) -> void:
 	if response_code >= 200 and response_code < 300:
 		_controller.playback_commanded.emit()
 		return
 	# The songs queued after it would play without the session's first one
 	_command_api.clear()
 	order.fed_until = order.position
+	if with_context:
+		# E.g. the song isn't found in its context, then it plays on its own
+		_play_current(false)
+		return
 	_fail(SpotifyRequestQueue.error_text(response_code, data))
 
 
