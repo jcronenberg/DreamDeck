@@ -12,6 +12,7 @@
 [ext_resource type="Texture2D" uid="uid://cfm2omfhoib8o" path="res://plugins/spotify/icons/volume_down.png" id="10_volume_down"]
 [ext_resource type="Texture2D" uid="uid://bi73hx2c382le" path="res://plugins/spotify/icons/volume_up.png" id="11_volume_up"]
 [ext_resource type="Texture2D" path="res://plugins/spotify/icons/library.svg" id="12_library"]
+[ext_resource type="Script" path="res://plugins/spotify/src/device_button.gd" id="13_device_button"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_background"]
 bg_color = Color(1, 1, 1, 0.0470588)
@@ -299,17 +300,14 @@ layout_mode = 2
 theme_override_constants/margin_left = 20
 theme_override_constants/margin_right = 20
 
-[node name="DeviceOptions" type="OptionButton" parent="Content/Margin/MainBox/ControlsBox/DeviceMargin" unique_id=1386377202]
+[node name="DeviceOptions" type="Button" parent="Content/Margin/MainBox/ControlsBox/DeviceMargin" unique_id=1386377202]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-alignment = 1
+text = "Devices"
 clip_text = true
-selected = 0
-item_count = 1
-popup/item_0/text = "Devices"
-popup/item_0/id = 0
-popup/item_0/disabled = true
+alignment = 1
+script = ExtResource("13_device_button")
 
 [node name="SetupHint" type="VBoxContainer" parent="Content/Margin" unique_id=1388527793]
 unique_name_in_owner = true

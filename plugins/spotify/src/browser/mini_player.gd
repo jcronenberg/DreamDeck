@@ -50,7 +50,7 @@ var _artist_label: Label = SpotifyTapButton.create_label("", 14, 0.6)
 var _play_button: TextureButton
 var _shuffle_button: TextureButton
 var _repeat_button: TextureButton
-var _device_button: OptionButton = OptionButton.new()
+var _device_button: SpotifyDeviceButton = SpotifyDeviceButton.new()
 # Sorted by name, matching _device_button's items
 var _devices: Array[Dictionary] = []
 # The devices response _devices got made from, to keep an unchanged list as is
@@ -123,7 +123,6 @@ func _init(browser: SpotifyBrowserWindow) -> void:
 
 	_device_button.custom_minimum_size = Vector2(DEVICE_BUTTON_WIDTH, BUTTON_SIZE)
 	_device_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_device_button.clip_text = true
 	_device_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_device_button.focus_mode = Control.FOCUS_NONE
 	# The list is fetched when the browser opens, this catches devices that came up since

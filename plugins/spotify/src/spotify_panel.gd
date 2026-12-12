@@ -878,7 +878,7 @@ func _find_device_index(device_id: String) -> int:
 
 
 # Non-selectable stand-in item so the dropdown keeps its size while no real devices are known.
-# The scene ships with the same item so the size is right before the first devices response.
+# The scene ships with the same text so the size is right before the first devices response.
 func _add_device_placeholder() -> void:
 	%DeviceOptions.add_item("Devices")
 	%DeviceOptions.set_item_disabled(0, true)
