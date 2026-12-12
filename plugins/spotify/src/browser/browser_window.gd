@@ -472,6 +472,12 @@ func _run_menu_action(action: Callable, on_selection: bool) -> void:
 # A press outside the track menu only closes it. The menu hides deferred, so the press would reach
 # the control under it, and swallowing only the release would leave that control held.
 func _input(event: InputEvent) -> void:
+	# Here rather than in _unhandled_input, the focused search field takes the key otherwise
+	if event.is_action_pressed("ui_close_dialog"):
+		hide()
+		set_input_as_handled()
+		return
+
 	var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 	if (
 		not event is InputEventScreenTouch
