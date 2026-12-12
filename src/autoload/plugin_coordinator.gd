@@ -74,11 +74,16 @@ func _migrate_conf_dir(plugin: Plugin) -> void:
 			continue
 		if DirAccess.dir_exists_absolute(new_dir):
 			push_warning(
-				"Plugin %s: Not moving %s, %s already exists" % [plugin.plugin_name, old_dir, new_dir]
+				(
+					"Plugin %s: Not moving %s, %s already exists"
+					% [plugin.plugin_name, old_dir, new_dir]
+				)
 			)
 			return
 		if DirAccess.rename_absolute(old_dir, new_dir) != OK:
-			push_error("Plugin %s: Failed to move %s to %s" % [plugin.plugin_name, old_dir, new_dir])
+			push_error(
+				"Plugin %s: Failed to move %s to %s" % [plugin.plugin_name, old_dir, new_dir]
+			)
 		return
 
 
