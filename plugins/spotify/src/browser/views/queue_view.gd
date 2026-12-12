@@ -1,7 +1,7 @@
 class_name SpotifyQueueView
 extends SpotifyBrowserView
 ## What's playing now and what plays next. Refreshes when shown and after playback commands, or
-## live while Soloist reports the playback.
+## live while Soloist plays.
 
 const QUEUE_URL: String = "/me/player/queue"
 
@@ -40,7 +40,7 @@ func _load_view() -> void:
 
 
 func refresh() -> void:
-	if _soloist.available:
+	if _soloist.describes_playback():
 		# Soloist's own broadcasts are shorter, ask for the full queue
 		_soloist.request_queue()
 		_show_queue(_soloist.item, _soloist.upcoming)
@@ -60,26 +60,31 @@ func _on_visibility_changed() -> void:
 
 # Most changes are e.g. position syncs, only a track change matters here
 func _on_soloist_changed() -> void:
-	if _soloist.available and str(_soloist.item.get("uri", "")) != _shown_uri:
+	if str(_soloist.item.get("uri", "")) == _shown_uri:
+		return
+	if _soloist.describes_playback():
 		_on_soloist_queue_changed()
 		# The queue broadcast with the track change is capped at 10 tracks
 		if is_visible_in_tree():
 			_soloist.request_queue()
+	elif _soloist.available and is_visible_in_tree():
+		# Soloist still reports when another device's song changes, just not its details
+		refresh()
 
 
 func _on_soloist_queue_changed() -> void:
-	if _soloist.available and is_visible_in_tree():
+	if _soloist.describes_playback() and is_visible_in_tree():
 		_show_queue(_soloist.item, _soloist.upcoming)
 
 
 func _on_playback_commanded() -> void:
-	if is_visible_in_tree() and not _soloist.available:
+	if is_visible_in_tree() and not _soloist.describes_playback():
 		get_tree().create_timer(SpotifyController.COMMAND_SETTLE_DELAY).timeout.connect(refresh)
 
 
 func _on_queue_response(response_code: int, data: Variant) -> void:
 	_requesting = false
-	if _soloist.available:
+	if _soloist.describes_playback():
 		return
 	if response_code != HTTPClient.RESPONSE_OK or typeof(data) != TYPE_DICTIONARY:
 		show_error(response_code, data)

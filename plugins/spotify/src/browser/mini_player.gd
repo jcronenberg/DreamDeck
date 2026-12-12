@@ -129,7 +129,7 @@ func _ready() -> void:
 
 
 func refresh() -> void:
-	if _soloist.available:
+	if _soloist.describes_playback():
 		_show(_soloist.is_playing(), _soloist.item)
 		_show_options(_soloist.shuffle, _soloist.repeat)
 	elif not _api.is_pending(STATE_URL):
@@ -167,14 +167,14 @@ func _on_soloist_changed() -> void:
 
 
 func _on_playback_commanded() -> void:
-	if _soloist.available:
+	if _soloist.describes_playback():
 		return
 	get_tree().create_timer(SpotifyController.COMMAND_SETTLE_DELAY).timeout.connect(refresh)
 
 
 func _on_state_response(response_code: int, data: Variant) -> void:
-	# Soloist became available meanwhile
-	if _soloist.available:
+	# Soloist took over meanwhile
+	if _soloist.describes_playback():
 		return
 	if response_code == HTTPClient.RESPONSE_OK and typeof(data) == TYPE_DICTIONARY:
 		_progress_ms = int(data.get("progress_ms", 0))
@@ -225,7 +225,7 @@ func _on_info_tapped() -> void:
 func _on_skip_back_pressed() -> void:
 	if _get_position_ms() <= SpotifyController.SKIP_BACK_RESTART_THRESHOLD_MS:
 		_browser.send_player_command("/me/player/previous", HTTPClient.METHOD_POST)
-	elif not _soloist.send("seek", {"position_ms": 0}):
+	elif not _send_to_soloist("seek", {"position_ms": 0}):
 		_progress_ms = 0
 		_progress_ticks = Time.get_ticks_msec()
 		_browser.send_player_command("/me/player/seek?position_ms=0", HTTPClient.METHOD_PUT)
@@ -239,7 +239,7 @@ func _update_progress() -> void:
 	_progress_slider.max_value = maxi(duration_ms, 1)
 	_progress_slider.set_value_no_signal(position_ms)
 	_progress_slider.editable = (
-		not _item.is_empty() and (not _soloist.available or _soloist.can("seek"))
+		not _item.is_empty() and (not _soloist.describes_playback() or _soloist.can("seek"))
 	)
 	_position_label.text = SpotifyItems.format_duration(position_ms)
 	_duration_label.text = SpotifyItems.format_duration(duration_ms)
@@ -265,14 +265,14 @@ func _on_progress_drag_ended(value_changed: bool) -> void:
 	var position_ms: int = int(_progress_slider.value)
 	_progress_ms = position_ms
 	_progress_ticks = Time.get_ticks_msec()
-	if not _soloist.send("seek", {"position_ms": position_ms}):
+	if not _send_to_soloist("seek", {"position_ms": position_ms}):
 		_browser.send_player_command(
 			"/me/player/seek?position_ms=%d" % position_ms, HTTPClient.METHOD_PUT
 		)
 
 
 func _get_position_ms() -> int:
-	if _soloist.available:
+	if _soloist.describes_playback():
 		return _soloist.get_position_ms()
 	if not _is_playing:
 		return _progress_ms
@@ -284,23 +284,29 @@ func _on_play_pressed() -> void:
 	_is_playing = not _is_playing
 	_play_button.texture_normal = PAUSE_TEXTURE if _is_playing else PLAY_TEXTURE
 	if _is_playing:
-		if not _soloist.send("play"):
+		if not _send_to_soloist("play"):
 			# The empty object matters when retried on a specific device, see the panel's
 			# _set_output_device()
 			_browser.send_player_command("/me/player/play", HTTPClient.METHOD_PUT, "{}")
-	elif not _soloist.send("pause"):
+	elif not _send_to_soloist("pause"):
 		_browser.send_player_command("/me/player/pause", HTTPClient.METHOD_PUT)
 
 
+# Only while Soloist's state is shown, otherwise the Web API's command gets the polled state
+# refreshed.
+func _send_to_soloist(command: String, parameters: Dictionary = {}) -> bool:
+	return _soloist.describes_playback() and _soloist.send(command, parameters)
+
+
 func _on_skip_forward_pressed() -> void:
-	if not _soloist.send("skip_next"):
+	if not _send_to_soloist("skip_next"):
 		_browser.send_player_command("/me/player/next", HTTPClient.METHOD_POST)
 
 
 # Flipped right away like play/pause, the next state corrects it if the command failed
 func _on_shuffle_pressed() -> void:
 	_show_options(not _shuffle, REPEAT_MODES[_repeat])
-	if not _soloist.send("set_shuffle", {"enabled": _shuffle}):
+	if not _send_to_soloist("set_shuffle", {"enabled": _shuffle}):
 		_browser.send_player_command(
 			"/me/player/shuffle?state=" + str(_shuffle).to_lower(), HTTPClient.METHOD_PUT
 		)
@@ -309,5 +315,5 @@ func _on_shuffle_pressed() -> void:
 func _on_repeat_pressed() -> void:
 	var mode: String = REPEAT_MODES[(_repeat + 1) % REPEAT_MODES.size()]
 	_show_options(_shuffle, mode)
-	if not _soloist.send_repeat(mode):
+	if not (_soloist.describes_playback() and _soloist.send_repeat(mode)):
 		_browser.send_player_command("/me/player/repeat?state=" + mode, HTTPClient.METHOD_PUT)

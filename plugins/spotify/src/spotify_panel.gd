@@ -91,7 +91,7 @@ var _pending_track_change_from_id: String = ""
 var _pending_track_change_since_ticks: int = 0
 # Prefetched data for the track expected to play next, see _request_playback_queue()
 var _next_track_data: Dictionary = {}
-# While Soloist is available its pushed state replaces polling, see _uses_soloist()
+# While Soloist plays, its pushed state replaces polling, see _uses_soloist()
 var _soloist: SoloistPlayback = null
 var _used_soloist: bool = false
 # How fast the progress clock advances while playing, Soloist reports 0 while buffering
@@ -564,8 +564,8 @@ func _send_command(endpoint: String, method: HTTPClient.Method, body: String = "
 	_api.send_request(endpoint, Callable(), method, body)
 
 
-# Sends a playback command through Soloist while it's available, otherwise to the Web API's
-# [param endpoint].
+# Sends a playback command through Soloist while its state is shown, see _uses_soloist(),
+# otherwise to the Web API's [param endpoint].
 func _send_player_command(
 	soloist_command: String,
 	parameters: Dictionary,
@@ -586,6 +586,9 @@ func _send_skip_command(endpoint: String) -> void:
 
 
 func _on_state_response(response_code: int, data: Variant) -> void:
+	# Soloist took over while the poll was on its way
+	if _uses_soloist():
+		return
 	# This code happens when playback is not active
 	if response_code == HTTPClient.RESPONSE_NO_CONTENT:
 		playback_active = false
@@ -609,6 +612,8 @@ func _on_devices_response(response_code: int, data: Variant) -> void:
 
 
 func _on_queue_response(response_code: int, data: Variant) -> void:
+	if _uses_soloist():
+		return
 	if response_code != HTTPClient.RESPONSE_OK or typeof(data) != TYPE_DICTIONARY:
 		return
 
@@ -864,17 +869,6 @@ func _generate_device_list(data: Array) -> void:
 	if active_index < 0:
 		active_index = maxi(_find_device_index(_controller.last_active_device_id), 0)
 	%DeviceOptions.select(active_index)
-	_apply_device_volume()
-
-
-# Soloist only knows its own volume, another playing device's comes from the devices poll.
-func _apply_device_volume() -> void:
-	if not _uses_soloist() or _soloist.is_active():
-		return
-	for device: Dictionary in device_list:
-		if device["is_active"]:
-			_apply_volume(device.get("volume_percent"), device.get("supports_volume", true))
-			return
 
 
 # Index of [param device_id] in device_list, or -1 if it's not (or no longer) present.
@@ -928,7 +922,7 @@ func _set_volume(new_volume: int) -> void:
 	if new_volume == volume_state:
 		return
 	volume_state = new_volume
-	if _soloist and _soloist.is_active() and _soloist.send("set_volume", {"volume": new_volume}):
+	if _uses_soloist() and _soloist.send("set_volume", {"volume": new_volume}):
 		return
 	_send_command("/me/player/volume?volume_percent=%d" % new_volume, HTTPClient.METHOD_PUT)
 
@@ -1053,7 +1047,8 @@ func _on_device_options_item_selected(index: int) -> void:
 	var device: Dictionary = device_list[index]
 	# Soloist takes over right away, without the Web API's transfer delay
 	if (
-		_uses_soloist()
+		_soloist != null
+		and _soloist.available
 		and not _soloist.is_active()
 		and device["name"] == _controller.get_soloist_device_name()
 		and _soloist.send("activate")
@@ -1087,10 +1082,8 @@ func _on_authentication_changed() -> void:
 
 
 func _on_metadata_timer_timeout() -> void:
-	# Soloist pushes the state, polling the devices instead keeps another device's volume current
-	if _uses_soloist():
-		_request_devices()
-	else:
+	# Soloist pushes the state itself
+	if not _uses_soloist():
 		_request_state()
 
 
@@ -1100,21 +1093,24 @@ func _on_session_state_changed() -> void:
 	%BrowseButton.tooltip_text = "A session is running" if running else ""
 
 
+# See SoloistPlayback.describes_playback().
 func _uses_soloist() -> bool:
-	return _soloist != null and _soloist.available
+	return _soloist != null and _soloist.describes_playback()
 
 
 func _on_soloist_changed() -> void:
+	# Not waiting for _uses_soloist(), the song's details may only come once it plays
+	if _play_when_soloist_active and _soloist.is_active():
+		_play_when_soloist_active = false
+		if Time.get_ticks_msec() - _soloist_activate_ticks < SOLOIST_ACTIVATE_TIMEOUT_MS:
+			_soloist.send("play")
 	if _uses_soloist():
 		_used_soloist = true
-		if _play_when_soloist_active and _soloist.is_active():
-			_play_when_soloist_active = false
-			if Time.get_ticks_msec() - _soloist_activate_ticks < SOLOIST_ACTIVATE_TIMEOUT_MS:
-				_soloist.send("play")
 		if _polling:
 			_apply_soloist_state()
 	elif _used_soloist:
-		# Soloist stopped or got unpaired, back to polling
+		# Another device plays, Soloist lacks the song's details, or it stopped or got unpaired:
+		# back to polling
 		_used_soloist = false
 		_play_when_soloist_active = false
 		_set_progress_anchor(_get_predicted_progress_ms())
@@ -1130,10 +1126,7 @@ func _apply_soloist_state() -> void:
 
 	var item: Dictionary = _soloist.item
 	playback_active = _soloist.status != "idle" and not item.is_empty()
-	if _soloist.is_active():
-		_apply_volume(_soloist.volume, true)
-	else:
-		_apply_device_volume()
+	_apply_volume(_soloist.volume, true)
 
 	shuffle_state = _soloist.shuffle
 	%ShuffleButton.button_pressed = shuffle_state

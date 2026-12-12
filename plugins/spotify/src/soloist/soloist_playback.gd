@@ -2,12 +2,13 @@ class_name SoloistPlayback
 extends Node
 ## The account's playback as Soloist pushes it.
 ##
-## Soloist reports the playback of whichever device plays, not just its own, so while it's paired
-## this replaces polling the Web API. Its controls work on any device as well, except the volume,
-## which is only Soloist's own. Tracks are converted to the Web API's track objects, so the same
-## display code handles both.
+## Soloist reports the playback of whichever device plays, but only describes the songs it
+## already knows: while another device plays, a song new to it comes without name, artists or
+## cover. So views use this only while [method describes_playback], and poll the Web API
+## otherwise. Its controls work on any device, except the volume, which is only Soloist's own.
+## Tracks are converted to the Web API's track objects, so the same display code handles both.
 
-## Emitted whenever the state changed, including [member available].
+## Emitted whenever the state changed, including [member available] and [method is_active].
 signal changed
 ## Emitted when [member upcoming] changed.
 signal queue_changed
@@ -62,6 +63,13 @@ func is_playing() -> bool:
 ## Whether Soloist itself is the device playing.
 func is_active() -> bool:
 	return available and _socket.is_active
+
+
+## Whether views can show this state rather than polling the Web API: Soloist is the device
+## playing and knows the current song. It may still hold a song without details from while
+## another device played.
+func describes_playback() -> bool:
+	return is_active() and (item.is_empty() or not str(item.get("name", "")).is_empty())
 
 
 ## The current position, advanced from the last measurement.
