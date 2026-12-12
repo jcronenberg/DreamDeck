@@ -10,10 +10,12 @@ const BUTTON_PADDING: float = 16.0
 const ACCENT_COLOR: Color = Color(0.114, 0.725, 0.329)
 ## The repeat button's icons, matching [constant SpotifyController.REPEAT_MODES].
 const REPEAT_TEXTURES: Array[Texture2D] = [
-	preload("res://plugins/spotify/resources/repeat.tres"),
-	preload("res://plugins/spotify/resources/repeat_selected.tres"),
-	preload("res://plugins/spotify/resources/repeat_1_selected.tres"),
+	preload("res://plugins/spotify/icons/repeat.png"),
+	preload("res://plugins/spotify/icons/repeat_selected.png"),
+	preload("res://plugins/spotify/icons/repeat_1_selected.png"),
 ]
+## For icons drawn much smaller than their image, which look jagged without mipmaps.
+const ICON_FILTER: CanvasItem.TextureFilter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 ## A theme with [constant PADDED_BUTTON], for a window or settings page to set as its theme.

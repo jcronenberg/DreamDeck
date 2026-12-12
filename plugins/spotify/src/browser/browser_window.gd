@@ -624,7 +624,11 @@ func _build_ui() -> void:
 	_view_parent.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(_view_parent)
 
-	vbox.add_child(_mini_player)
+	# Keeps the repeat button off the window's edge
+	var mini_player_margin: MarginContainer = MarginContainer.new()
+	mini_player_margin.add_theme_constant_override("margin_right", 4)
+	mini_player_margin.add_child(_mini_player)
+	vbox.add_child(mini_player_margin)
 
 	_track_menu.add_theme_font_size_override("font_size", 20)
 	_track_menu.add_theme_constant_override("v_separation", 16)

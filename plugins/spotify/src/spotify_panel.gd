@@ -148,6 +148,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	super()
+	%ControlsBox.texture_filter = SpotifyTheme.ICON_FILTER
 
 	_bg_style = get_theme_stylebox("panel").duplicate()
 	add_theme_stylebox_override("panel", _bg_style)

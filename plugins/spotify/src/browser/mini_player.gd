@@ -6,9 +6,8 @@ extends HBoxContainer
 
 const POLL_INTERVAL: float = 5.0
 const STATE_URL: String = "/me/player"
+# One size for all, unlike the panel, since they share a row here
 const BUTTON_SIZE: float = 40.0
-# Shuffle and repeat are less important than the playback buttons
-const OPTION_BUTTON_SIZE: float = 32.0
 const COVER_SIZE: float = 56.0
 # Below this the progress gets hidden, the song info keeps at least INFO_MIN_WIDTH
 const PROGRESS_MIN_WIDTH: float = 200.0
@@ -104,8 +103,9 @@ func _init(browser: SpotifyBrowserWindow) -> void:
 	_progress_row.add_child(_progress_slider)
 	_progress_row.add_child(_duration_label)
 
-	_shuffle_button = _add_button(SHUFFLE_TEXTURES[0], _on_shuffle_pressed, OPTION_BUTTON_SIZE)
-	_repeat_button = _add_button(REPEAT_TEXTURES[0], _on_repeat_pressed, OPTION_BUTTON_SIZE)
+	texture_filter = SpotifyTheme.ICON_FILTER
+	_shuffle_button = _add_button(SHUFFLE_TEXTURES[0], _on_shuffle_pressed)
+	_repeat_button = _add_button(REPEAT_TEXTURES[0], _on_repeat_pressed)
 	_add_button(SKIP_BACK_TEXTURE, _on_skip_back_pressed)
 	_play_button = _add_button(PLAY_TEXTURE, _on_play_pressed)
 	_add_button(SKIP_FORWARD_TEXTURE, _on_skip_forward_pressed)
@@ -136,14 +136,12 @@ func refresh() -> void:
 		_api.send_request(STATE_URL, _on_state_response)
 
 
-func _add_button(
-	texture: Texture2D, on_pressed: Callable, button_size: float = BUTTON_SIZE
-) -> TextureButton:
+func _add_button(texture: Texture2D, on_pressed: Callable) -> TextureButton:
 	var button: TextureButton = TextureButton.new()
 	button.texture_normal = texture
 	button.ignore_texture_size = true
 	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	button.custom_minimum_size = Vector2(button_size, button_size)
+	button.custom_minimum_size = Vector2(BUTTON_SIZE, BUTTON_SIZE)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.pressed.connect(on_pressed)
 	add_child(button)
