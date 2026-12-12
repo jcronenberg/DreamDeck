@@ -34,6 +34,12 @@ func _ready():
 	config.add_int("Sidebar thickness", "sidebar_thickness", 80)
 	config.add_color("Menu background color", "menu_bg_color", Color(0.12549, 0.121569, 0.14902, 1))
 	config.add_color("Menu font color", "menu_font_color", Color(1, 1, 1, 1))
+	config.add_bool(
+		"Auto-open on-screen keyboard",
+		"osk_auto_open",
+		false,
+		"Opens the on-screen keyboard when a text field is selected and closes it afterwards"
+	)
 
 	load_config()
 

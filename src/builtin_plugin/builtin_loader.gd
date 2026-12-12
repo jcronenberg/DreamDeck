@@ -77,4 +77,28 @@ func _setup_actions() -> void:
 		PluginCoordinator.PluginActionDefinition.new(
 			"Open menu", "open_menu", "Open the main menu", Config.new(), "DreamDeck", ""
 		),
+		PluginCoordinator.PluginActionDefinition.new(
+			"Open keyboard",
+			"open_keyboard",
+			"Open the on-screen keyboard",
+			Config.new(),
+			"DreamDeck",
+			""
+		),
+		PluginCoordinator.PluginActionDefinition.new(
+			"Close keyboard",
+			"close_keyboard",
+			"Close the on-screen keyboard",
+			Config.new(),
+			"DreamDeck",
+			""
+		),
+		PluginCoordinator.PluginActionDefinition.new(
+			"Toggle keyboard",
+			"toggle_keyboard",
+			"Open or close the on-screen keyboard",
+			Config.new(),
+			"DreamDeck",
+			""
+		),
 	]

@@ -65,6 +65,19 @@ func open_menu(_blocking: bool) -> void:
 	GlobalSignals.menu_open_requested.emit.call_deferred()
 
 
+# Deferred, since actions can run on a worker thread.
+func open_keyboard(_blocking: bool) -> void:
+	OnscreenKeyboard.open.call_deferred()
+
+
+func close_keyboard(_blocking: bool) -> void:
+	OnscreenKeyboard.close.call_deferred()
+
+
+func toggle_keyboard(_blocking: bool) -> void:
+	OnscreenKeyboard.toggle.call_deferred()
+
+
 func switch_panel(_blocking: bool, panel_name: String) -> bool:
 	if not PluginCoordinator.layout:
 		return false
