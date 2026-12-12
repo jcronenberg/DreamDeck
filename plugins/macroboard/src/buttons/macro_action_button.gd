@@ -249,7 +249,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 	var preview: Control = Control.new()
 	preview.add_child(duplicated_node)
 
-	var data: Dictionary = {"ref": self, "type": "macroboard_button"}
+	var data: Dictionary = {"ref": self, "type": "macroboard_button", "preview": preview}
 
 	set_drag_preview(preview)
 	disabled = true

@@ -285,14 +285,20 @@ func _calculate_button_size() -> Vector2:
 
 
 # Handle button dragging
-func _can_drop_data(at_position: Vector2, data: Variant) -> bool:
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	if data.has("type") and data["type"] == "macroboard_button":
 		if not _has_space() and not _layout_instances.has(data["ref"]):
 			return false
-		_handle_lifted_button(at_position, data["ref"])
+		_handle_lifted_button(_get_drag_position(data["preview"]), data["ref"])
 		return true
 
 	return false
+
+
+# Godot passes the OS cursor's position as at_position, which touch input doesn't move.
+# The drag preview is placed at the input event's position, so use that instead.
+func _get_drag_position(preview: Control) -> Vector2:
+	return get_screen_transform().affine_inverse() * preview.get_screen_transform().origin
 
 
 func _has_space() -> bool:
