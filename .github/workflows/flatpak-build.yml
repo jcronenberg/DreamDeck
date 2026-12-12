@@ -11,38 +11,35 @@ jobs:
     name: Flatpak build
     runs-on: ubuntu-latest
     container:
+      # The 26.08 image's preinstalled SDK fails to update in the container
       image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
       options: --privileged
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
           submodules: true
-      - name: Setup
+      - name: Export Godot pack
         run: |
-          ## Create pck
-          wget https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip -O /tmp/godot.zip
-          pushd /tmp
-          unzip godot.zip
-          popd
+          curl -fL -o /tmp/godot.zip \
+            https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          unzip -o /tmp/godot.zip -d /tmp
           /tmp/Godot*.x86_64 --headless --import || true
           /tmp/Godot*.x86_64 --headless --export-pack "Linux" dreamdeck.pck
-
-          ## Install poetry
-          PATH="$PATH:$HOME/.local/bin"
-          python -m pip install pipx
-          pipx install poetry
-
-          ## Cargo-source jsons setup
-          git clone https://github.com/flatpak/flatpak-builder-tools.git /tmp/flatpak-builder-tools
-          pushd /tmp/flatpak-builder-tools/cargo
-          poetry install
-          poetry env activate
-          poetry run python flatpak-cargo-generator.py \
-            -o $GITHUB_WORKSPACE/dist/cargo-source1.json $GITHUB_WORKSPACE/plugins/ssh/rust/Cargo.lock
-          poetry run python flatpak-cargo-generator.py \
-            -o $GITHUB_WORKSPACE/dist/cargo-source2.json $GITHUB_WORKSPACE/plugins/touch/rust/Cargo.lock
-          popd
+      - name: Generate cargo sources
+        run: |
+          # Points at the image's own python packages, which would shadow the venv's
+          unset PYTHONPATH
+          git clone --depth=1 https://github.com/flatpak/flatpak-builder-tools.git /tmp/flatpak-builder-tools
+          python -m venv /tmp/cargo-venv
+          /tmp/cargo-venv/bin/pip install aiohttp PyYAML tomlkit
+          /tmp/cargo-venv/bin/python /tmp/flatpak-builder-tools/cargo/flatpak-cargo-generator.py \
+            -o "$GITHUB_WORKSPACE/dist/cargo-source1.json" "$GITHUB_WORKSPACE/plugins/ssh/rust/Cargo.lock"
+          /tmp/cargo-venv/bin/python /tmp/flatpak-builder-tools/cargo/flatpak-cargo-generator.py \
+            -o "$GITHUB_WORKSPACE/dist/cargo-source2.json" "$GITHUB_WORKSPACE/plugins/touch/rust/Cargo.lock"
       - name: Build flatpak
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
