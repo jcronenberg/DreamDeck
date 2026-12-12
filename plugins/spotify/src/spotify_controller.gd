@@ -375,6 +375,12 @@ func show_browser() -> void:
 	_browser.open()
 
 
+## The "Open browser" action, see [method show_browser]. Actions can run on a worker thread, e.g.
+## from macro buttons, so the window gets opened on the main thread.
+func open_browser(_blocking: bool) -> void:
+	show_browser.call_deferred()
+
+
 ## Opens the plugin settings: the authentication wizard, the Soloist tab, which comes first
 ## with [param soloist_first], and the session and browser tabs. Stacked onto a popup that's
 ## already open.

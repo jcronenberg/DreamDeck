@@ -1124,4 +1124,3 @@ func _on_player_command_response(
 		on_failed.call()
 	else:
 		show_toast(SpotifyRequestQueue.error_text(response_code, data))
-

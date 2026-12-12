@@ -7,6 +7,16 @@ func _init():
 	scenes = {"Spotify Panel": "res://plugins/spotify/src/spotify_panel.tscn"}
 	controllers = {"SpotifyController": "res://plugins/spotify/src/spotify_controller.gd"}
 	has_settings = true
+	actions = [
+		PluginCoordinator.PluginActionDefinition.new(
+			"Open browser",
+			"open_browser",
+			"Opens the song browser, or brings it to the front if it's already open",
+			Config.new(),
+			"Spotify",
+			"SpotifyController"
+		)
+	]
 
 
 func _on_settings_button_pressed() -> void:
