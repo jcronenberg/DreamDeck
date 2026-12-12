@@ -1,15 +1,18 @@
 class_name SpotifyMiniPlayer
 extends HBoxContainer
-## The current playback at the bottom of the browser: cover, song, progress, playback buttons and
-## Spotify's shuffle and repeat. Tapping the song opens its album. The progress gets hidden
-## when there's no room for it.
+## The current playback at the bottom of the browser: cover, song, progress, playback buttons,
+## Spotify's shuffle and repeat, and the device playing. Tapping the song opens its album. The
+## progress and then the device get hidden when there's no room for them.
 
 const POLL_INTERVAL: float = 5.0
 const STATE_URL: String = "/me/player"
+const DEVICES_URL: String = "/me/player/devices"
+const DEVICE_BUTTON_WIDTH: float = 180.0
 # One size for all, unlike the panel, since they share a row here
 const BUTTON_SIZE: float = 40.0
 const COVER_SIZE: float = 56.0
-# Below this the progress gets hidden, the song info keeps at least INFO_MIN_WIDTH
+# Below this the progress gets hidden, the song info keeps at least INFO_MIN_WIDTH, see
+# _update_optional_visibility()
 const PROGRESS_MIN_WIDTH: float = 200.0
 const INFO_MIN_WIDTH: float = 200.0
 const PROGRESS_TICK_INTERVAL: float = 0.5
@@ -47,6 +50,14 @@ var _artist_label: Label = SpotifyTapButton.create_label("", 14, 0.6)
 var _play_button: TextureButton
 var _shuffle_button: TextureButton
 var _repeat_button: TextureButton
+var _device_button: OptionButton = OptionButton.new()
+# Sorted by name, matching _device_button's items
+var _devices: Array[Dictionary] = []
+# The devices response _devices got made from, to keep an unchanged list as is
+var _devices_data: Array = []
+# The device playing as last reported, by name while Soloist reports it
+var _device_id: String = ""
+var _device_name: String = ""
 var _progress_row: HBoxContainer = HBoxContainer.new()
 var _progress_slider: HSlider = HSlider.new()
 var _position_label: Label = SpotifyTapButton.create_label("0:00", 14, 0.6)
@@ -110,6 +121,17 @@ func _init(browser: SpotifyBrowserWindow) -> void:
 	_play_button = _add_button(PLAY_TEXTURE, _on_play_pressed)
 	_add_button(SKIP_FORWARD_TEXTURE, _on_skip_forward_pressed)
 
+	_device_button.custom_minimum_size = Vector2(DEVICE_BUTTON_WIDTH, BUTTON_SIZE)
+	_device_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_device_button.clip_text = true
+	_device_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_device_button.focus_mode = Control.FOCUS_NONE
+	# The list is fetched when the browser opens, this catches devices that came up since
+	_device_button.pressed.connect(_request_devices)
+	_device_button.item_selected.connect(_on_device_selected)
+	add_child(_device_button)
+	_show_devices([])
+
 
 func _ready() -> void:
 	_api = _browser.controller.create_request_queue()
@@ -122,7 +144,7 @@ func _ready() -> void:
 	_progress_timer.wait_time = PROGRESS_TICK_INTERVAL
 	_progress_timer.timeout.connect(_update_progress)
 	add_child(_progress_timer)
-	resized.connect(_update_progress_visibility)
+	resized.connect(_update_optional_visibility)
 	_browser.visibility_changed.connect(_on_browser_visibility_changed)
 	_browser.controller.playback_commanded.connect(_on_playback_commanded)
 	_on_browser_visibility_changed()
@@ -132,6 +154,7 @@ func refresh() -> void:
 	if _soloist.describes_playback():
 		_show(_soloist.is_playing(), _soloist.item)
 		_show_options(_soloist.shuffle, _soloist.repeat)
+		_show_device("", _browser.controller.get_soloist_device_name())
 	elif not _api.is_pending(STATE_URL):
 		_api.send_request(STATE_URL, _on_state_response)
 
@@ -154,6 +177,7 @@ func _on_browser_visibility_changed() -> void:
 		_poll_timer.start()
 		_progress_timer.start()
 		refresh()
+		_request_devices()
 	else:
 		_poll_timer.stop()
 		_progress_timer.stop()
@@ -182,6 +206,9 @@ func _on_state_response(response_code: int, data: Variant) -> void:
 			data["item"] if typeof(data.get("item")) == TYPE_DICTIONARY else {}
 		)
 		_show_options(bool(data.get("shuffle_state", false)), str(data.get("repeat_state", "off")))
+		var device: Variant = data.get("device")
+		if typeof(device) == TYPE_DICTIONARY:
+			_show_device(str(device.get("id", "")), str(device.get("name", "")))
 	elif response_code == HTTPClient.RESPONSE_NO_CONTENT:
 		# Nothing is playing on any device
 		_show(false, {})
@@ -204,6 +231,88 @@ func _show(is_playing: bool, item: Dictionary) -> void:
 	var cover_url: String = SpotifyItems.cover_url(_item, int(COVER_SIZE))
 	if cover_url != _cover.get_meta("cover_url", ""):
 		_browser.image_cache.fetch_into(cover_url, _cover)
+
+
+# Selects the device playing, identified by [param device_id], or by [param device_name] if
+# that's empty.
+func _show_device(device_id: String, device_name: String) -> void:
+	if device_id == _device_id and device_name == _device_name:
+		return
+	_device_id = device_id
+	_device_name = device_name
+	if not _select_device():
+		# A device that came up since the list was fetched
+		_request_devices()
+
+
+func _select_device() -> bool:
+	for i in _devices.size():
+		if _is_current_device(_devices[i]):
+			_device_button.select(i)
+			return true
+	return false
+
+
+func _is_current_device(device: Dictionary) -> bool:
+	if _device_id.is_empty():
+		return device.get("name") == _device_name
+	return device.get("id") == _device_id
+
+
+func _request_devices() -> void:
+	if not _api.is_pending(DEVICES_URL):
+		_api.send_request(DEVICES_URL, _on_devices_response)
+
+
+func _on_devices_response(response_code: int, data: Variant) -> void:
+	if response_code == HTTPClient.RESPONSE_OK and typeof(data) == TYPE_DICTIONARY:
+		var devices: Variant = data.get("devices")
+		if typeof(devices) == TYPE_ARRAY and devices != _devices_data:
+			_show_devices(devices)
+
+
+func _show_devices(devices: Array) -> void:
+	_devices_data = devices
+	_devices.clear()
+	for device: Variant in devices:
+		if typeof(device) == TYPE_DICTIONARY:
+			_devices.append(device)
+	# Spotify's order changes constantly
+	_devices.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool: return str(a["name"]) < str(b["name"])
+	)
+	_device_button.clear()
+	for device in _devices:
+		_device_button.add_item(str(device.get("name", "")))
+	if _devices.is_empty():
+		# Not selectable, just labels the button while no device is known
+		_device_button.add_item("Devices")
+		_device_button.set_item_disabled(0, true)
+		_device_button.select(0)
+	elif not _select_device():
+		_device_button.select(-1)
+
+
+func _on_device_selected(index: int) -> void:
+	var device: Dictionary = _devices[index]
+	if _is_current_device(device):
+		return
+	var device_id: String = str(device.get("id", ""))
+	# Shown right away, the next state corrects it if the transfer fails
+	_device_id = device_id
+	_device_name = str(device.get("name", ""))
+	if _device_name == _browser.controller.get_soloist_device_name():
+		if _soloist.is_active() or _soloist.activate(_is_playing):
+			return
+	if _item.is_empty():
+		# Nothing to move, the play button starts playback there, see send_player_request()
+		_browser.controller.last_active_device_id = device_id
+		return
+	_browser.send_player_command(
+		STATE_URL,
+		HTTPClient.METHOD_PUT,
+		JSON.stringify({"device_ids": [device_id], "play": _is_playing})
+	)
 
 
 func _show_options(shuffle: bool, repeat_state: String) -> void:
@@ -243,17 +352,17 @@ func _update_progress() -> void:
 	_duration_label.text = SpotifyItems.format_duration(duration_ms)
 
 
-# Hides the progress when the song info and buttons leave too little room for it.
-func _update_progress_visibility() -> void:
+# Hides the progress when the song info and buttons leave too little room for it, and then the
+# device too, so the buttons don't overlap the song info.
+func _update_optional_visibility() -> void:
+	var separation: float = get_theme_constant("separation")
 	var used: float = INFO_MIN_WIDTH
-	var controls: int = 0
 	for child in get_children():
-		if child is Control and child != _progress_row and child != _info_button:
-			used += child.get_combined_minimum_size().x
-			controls += 1
-	# Separations between the info, the progress and the other controls
-	used += get_theme_constant("separation") * (controls + 1)
-	_progress_row.visible = size.x - used >= PROGRESS_MIN_WIDTH
+		if child is Control and child not in [_progress_row, _info_button, _device_button]:
+			used += child.get_combined_minimum_size().x + separation
+	var left: float = size.x - used - _device_button.get_combined_minimum_size().x - separation
+	_device_button.visible = left >= 0.0
+	_progress_row.visible = left - separation >= PROGRESS_MIN_WIDTH
 
 
 func _on_progress_drag_ended(value_changed: bool) -> void:

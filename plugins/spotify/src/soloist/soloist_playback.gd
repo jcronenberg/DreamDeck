@@ -20,6 +20,8 @@ signal track_started
 const QUEUE_LIMIT: int = 50
 # Pixel widths of Soloist's cover sizes, for picking one like the Web API's images
 const COVER_WIDTHS: Dictionary = {"small": 64, "default": 300, "large": 640, "xlarge": 1000}
+# Soloist confirms taking over within about a second, a later one wasn't from activate()
+const ACTIVATE_TIMEOUT_MS: int = 5000
 
 ## Whether Soloist is paired and reported a playback state, only then the rest is meaningful.
 var available: bool = false
@@ -44,6 +46,8 @@ var _position_ms: int = 0
 # Unix time in ms the position was measured at
 var _position_timestamp_ms: float = 0.0
 var _position_speed: float = 0.0
+# Until when taking over should start playing, see activate()
+var _play_on_active_until_ticks: int = 0
 
 
 func _init(socket: SoloistSocket) -> void:
@@ -92,6 +96,15 @@ func can(action: String) -> bool:
 ## Sends a command, see [method SoloistSocket.send_command]. Returns false if it couldn't be sent.
 func send(command: String, parameters: Dictionary = {}) -> bool:
 	return available and _socket.send_command(command, parameters)
+
+
+## Makes Soloist the device playing, without the Web API's transfer delay. It takes over paused,
+## so with [param play] it gets resumed once it did. Returns false if it couldn't be sent.
+func activate(play: bool) -> bool:
+	if not send("activate"):
+		return false
+	_play_on_active_until_ticks = Time.get_ticks_msec() + ACTIVATE_TIMEOUT_MS if play else 0
+	return true
 
 
 ## Sets the repeat mode (off, context or track), which takes two commands.
@@ -159,9 +172,14 @@ func _on_auth_state_changed() -> void:
 		if not available:
 			_request_state()
 		else:
+			if is_active() and _play_on_active_until_ticks > 0:
+				if Time.get_ticks_msec() < _play_on_active_until_ticks:
+					send("play")
+				_play_on_active_until_ticks = 0
 			# is_active() may have changed
 			changed.emit()
 		return
+	_play_on_active_until_ticks = 0
 	if available:
 		available = false
 		upcoming = []

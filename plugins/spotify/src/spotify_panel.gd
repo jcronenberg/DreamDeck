@@ -16,8 +16,6 @@ const SKIP_BACK_RESTART_THRESHOLD_MS: int = SpotifyController.SKIP_BACK_RESTART_
 const TRACK_CHANGE_CONFIRM_WINDOW_MS: int = 4000
 # How soon to retry the state poll while a track change isn't confirmed yet
 const TRACK_CHANGE_RETRY_INTERVAL: float = 0.4
-# Soloist confirms taking over within about a second, a later activation wasn't from the panel
-const SOLOIST_ACTIVATE_TIMEOUT_MS: int = 5000
 
 # Aspect ratio (x / y) above which the layout switches to side mode,
 # see _update_responsive_layout()
@@ -96,9 +94,6 @@ var _soloist: SoloistPlayback = null
 var _used_soloist: bool = false
 # How fast the progress clock advances while playing, Soloist reports 0 while buffering
 var _progress_rate: float = 1.0
-# Set when DreamDeck got picked as the device while playing, Soloist takes over paused
-var _play_when_soloist_active: bool = false
-var _soloist_activate_ticks: int = 0
 
 var _metadata_timer: Timer
 var _devices_timer: Timer
@@ -1052,10 +1047,8 @@ func _on_device_options_item_selected(index: int) -> void:
 		and _soloist.available
 		and not _soloist.is_active()
 		and device["name"] == _controller.get_soloist_device_name()
-		and _soloist.send("activate")
+		and _soloist.activate(play_state)
 	):
-		_play_when_soloist_active = play_state
-		_soloist_activate_ticks = Time.get_ticks_msec()
 		return
 	_set_output_device(device, play_state)
 
@@ -1100,11 +1093,6 @@ func _uses_soloist() -> bool:
 
 
 func _on_soloist_changed() -> void:
-	# Not waiting for _uses_soloist(), the song's details may only come once it plays
-	if _play_when_soloist_active and _soloist.is_active():
-		_play_when_soloist_active = false
-		if Time.get_ticks_msec() - _soloist_activate_ticks < SOLOIST_ACTIVATE_TIMEOUT_MS:
-			_soloist.send("play")
 	if _uses_soloist():
 		_used_soloist = true
 		if _polling:
@@ -1113,7 +1101,6 @@ func _on_soloist_changed() -> void:
 		# Another device plays, Soloist lacks the song's details, or it stopped or got unpaired:
 		# back to polling
 		_used_soloist = false
-		_play_when_soloist_active = false
 		_set_progress_anchor(_get_predicted_progress_ms())
 		_apply_available_actions()
 		_request_state()
