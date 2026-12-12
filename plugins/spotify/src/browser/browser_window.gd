@@ -970,7 +970,9 @@ class TitleBarFrame:
 		var left: float = rect.position.x - _frame_margin + (title_height - LOGO_SIZE) / 2.0
 		var logo_rect: Rect2 = Rect2(left, center_y - LOGO_SIZE / 2.0, LOGO_SIZE, LOGO_SIZE)
 		_logo.draw_rect(to_canvas_item, logo_rect, false, SpotifyTheme.ACCENT_COLOR)
-		var baseline: float = center_y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
+		var baseline: float = (
+			center_y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
+		)
 		font.draw_string(
 			to_canvas_item,
 			Vector2(left + LOGO_SIZE + LOGO_TITLE_GAP, baseline),

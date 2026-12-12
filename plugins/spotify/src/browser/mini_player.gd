@@ -17,9 +17,7 @@ const PROGRESS_TICK_INTERVAL: float = 0.5
 const PLAY_TEXTURE: Texture2D = preload("res://plugins/spotify/icons/play.png")
 const PAUSE_TEXTURE: Texture2D = preload("res://plugins/spotify/icons/pause.png")
 const SKIP_BACK_TEXTURE: Texture2D = preload("res://plugins/spotify/icons/skip_back.png")
-const SKIP_FORWARD_TEXTURE: Texture2D = preload(
-	"res://plugins/spotify/icons/skip_forward.png"
-)
+const SKIP_FORWARD_TEXTURE: Texture2D = preload("res://plugins/spotify/icons/skip_forward.png")
 const SHUFFLE_TEXTURES: Array[Texture2D] = [
 	preload("res://plugins/spotify/icons/shuffle.png"),
 	preload("res://plugins/spotify/icons/shuffle_selected.png"),
