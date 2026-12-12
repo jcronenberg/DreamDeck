@@ -58,7 +58,7 @@ func open_editor(new_button: bool = false) -> void:
 	if not new_button:
 		var button: Button = Button.new()
 		button.text = "Delete Button"
-		button.connect("pressed", _on_delete_button_pressed)
+		button.pressed.connect(_on_delete_button_pressed.bind(button))
 		settings_vbox.add_child(button)
 
 	_actions_editor = ActionsEditor.new()
@@ -99,17 +99,21 @@ func _on_popup_confirmed() -> bool:
 
 # Function called when a user presses the delete key for this button.
 # It constructs a [ConfirmationDialog] to make sure it isn't deleted accidentally.
-func _on_delete_button_pressed() -> void:
-	var confirm_dialog = ConfirmationDialog.new()
+func _on_delete_button_pressed(delete_button: Button) -> void:
+	var confirm_dialog: ConfirmationDialog = ConfirmationDialog.new()
 	confirm_dialog.dialog_text = "Do you really want to delete this button?"
-	add_child(confirm_dialog)
+	# Not a child of this button: while its settings are shown inside another popup level (e.g.
+	# Minimize's quick bar editor), this button is out of the tree and the dialog wouldn't show.
+	delete_button.add_child(confirm_dialog)
 	confirm_dialog.initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_PRIMARY_SCREEN
 	confirm_dialog.show()
 	confirm_dialog.connect("confirmed", _on_confirm_deletion)
 
 
 func _on_confirm_deletion() -> void:
-	PopupManager.close_popup()
+	# Only this button's level: closing the whole popup cancels parent levels too (e.g. Minimize's
+	# settings), which can rebuild the macroboard and free this button mid-signal.
+	PopupManager.pop_stack_item()
 	button_deletion_requested.emit()
 
 
