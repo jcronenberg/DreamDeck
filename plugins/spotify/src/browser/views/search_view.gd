@@ -44,6 +44,11 @@ func focus_search() -> void:
 	_search_edit.grab_focus()
 
 
+## Searches again, showing the results the background check cached.
+func reload() -> void:
+	_search(true)
+
+
 # Searches again even for the same text, e.g. to retry after an error.
 func _on_search_submitted(_text: String) -> void:
 	_delay_timer.stop()
@@ -55,7 +60,7 @@ func _search(force: bool = false) -> void:
 	if query == _query and not force:
 		return
 	_query = query
-	api.clear()
+	forget_shown()
 	for section: ResultSection in _sections.values():
 		section.reset()
 	if query.is_empty():
@@ -66,7 +71,7 @@ func _search(force: bool = false) -> void:
 	var url: String = (
 		"/search?q=%s&type=%s&limit=%d" % [query.uri_encode(), ",".join(TYPES), PAGE_SIZE]
 	)
-	api.send_request(url, _on_search_response.bind(query))
+	cached_request(url, _on_search_response.bind(query))
 
 
 func _on_search_response(response_code: int, data: Variant, query: String) -> void:
@@ -87,7 +92,7 @@ func _on_search_response(response_code: int, data: Variant, query: String) -> vo
 func _on_more_requested(type: String) -> void:
 	var section: ResultSection = _sections[type]
 	section.set_loading(true)
-	api.send_request(section.next_url, _on_more_response.bind(type, _query))
+	cached_request(section.next_url, _on_more_response.bind(type, _query))
 
 
 func _on_more_response(response_code: int, data: Variant, type: String, query: String) -> void:
@@ -160,6 +165,7 @@ class ResultSection:
 
 	func reset() -> void:
 		next_url = ""
+		set_loading(false)
 		for child in _items.get_children():
 			_items.remove_child(child)
 			child.queue_free()

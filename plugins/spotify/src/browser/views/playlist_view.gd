@@ -26,7 +26,7 @@ func _load_view() -> void:
 	content.add_child(_tracks_box)
 	show_message("Loading...")
 	# Only the header fields, the items get paged separately
-	api.send_request(
+	cached_request(
 		"/playlists/%s?fields=id,name,uri,type,images,owner(display_name)" % _playlist_id,
 		_on_playlist_response
 	)

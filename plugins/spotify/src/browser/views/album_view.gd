@@ -20,7 +20,7 @@ func _load_view() -> void:
 	content.add_child(_header)
 	content.add_child(_tracks_box)
 	show_message("Loading...")
-	api.send_request("/albums/" + _album_id, _on_album_response)
+	cached_request("/albums/" + _album_id, _on_album_response)
 
 
 func _on_album_response(response_code: int, data: Variant) -> void:

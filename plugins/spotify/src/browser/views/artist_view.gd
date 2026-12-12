@@ -23,7 +23,7 @@ func _load_view() -> void:
 	content.add_child(SpotifyTapButton.create_label("Discography", 22, 1.0))
 	content.add_child(_albums)
 	show_message("Loading...")
-	api.send_request("/artists/" + _artist_id, _on_artist_response)
+	cached_request("/artists/" + _artist_id, _on_artist_response)
 	request_pages(
 		(
 			"/artists/%s/albums?include_groups=album,single,compilation&limit=%d"

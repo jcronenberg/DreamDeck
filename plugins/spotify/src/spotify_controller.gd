@@ -46,6 +46,9 @@ const REPEAT_MODES: Array[String] = ["off", "context", "track"]
 ## How long after a playback command Spotify's state is likely to reflect it.
 const COMMAND_SETTLE_DELAY: float = 0.5
 const SOLOIST_MIN_CACHE_SIZE_MB: int = 100
+const BROWSER_MIN_CACHE_SIZE_MB: int = 50
+# Of the browser cache size, the rest is for covers, which take far more space
+const BROWSER_PAGES_CACHE_SHARE: float = 0.2
 const SOLOIST_SETUP_TIMEOUT_MS: int = 10000
 const SOLOIST_EXPIRY_WARNING_DAYS: int = 5
 # Lets passing states settle (e.g. during a restart) before notifying about them
@@ -66,6 +69,7 @@ var encoded_client: String = ""
 ## device is active.
 var last_active_device_id: String = ""
 var image_cache: SpotifyImageCache = SpotifyImageCache.new()
+var response_cache: SpotifyResponseCache
 var soloist_process: SoloistProcess = SoloistProcess.new()
 var soloist_socket: SoloistSocket = SoloistSocket.new()
 ## The account's playback as Soloist reports it, see [member SoloistPlayback.available].
@@ -73,6 +77,8 @@ var soloist_playback: SoloistPlayback = SoloistPlayback.new(soloist_socket)
 var session: SpotifySession = SpotifySession.new()
 ## Settings of [member session], in their own tab of the plugin settings.
 var session_config: Config = Config.new()
+## Settings of the song browser, in their own tab of the plugin settings.
+var browser_config: Config = Config.new()
 ## What adding to an empty session does with what's playing: ask, add it first or leave it out.
 ## One of the FIRST_ADD constants.
 var session_first_add: String = FIRST_ADD_ASK
@@ -148,6 +154,13 @@ func _init() -> void:
 
 func init() -> void:
 	super()
+	# One per config dir, which may each have another account connected
+	var conf_dir_hash: String = ProjectSettings.globalize_path(conf_dir).md5_text()
+	var pages_cache_dir: String = PluginCoordinator.get_cache_dir("Spotify Browser").path_join(
+		conf_dir_hash
+	)
+	ConfLib.ensure_dir_exists(pages_cache_dir)
+	response_cache = SpotifyResponseCache.new(self, pages_cache_dir)
 	_credentials_config.set_config_path(conf_dir.path_join("credentials.json"))
 	_credentials_config.add_string("Refresh token", "refresh_token", "")
 	_credentials_config.add_string("Encoded client", "encoded_client", "")
@@ -202,7 +215,31 @@ func init() -> void:
 	session_config.load_config()
 	session_config.config_changed.connect(_apply_session_config)
 
-	# Panels used to download covers there, the image cache keeps them in memory now
+	browser_config.add_bool(
+		"Cache pages and covers",
+		"cache_enabled",
+		true,
+		(
+			"Shows pages and covers seen before right away, while checking for changes in the "
+			+ "background. A changed page offers a Refresh button. When off, every page loads from "
+			+ "Spotify again."
+		)
+	)
+	browser_config.add_int(
+		"Cache size (MB)",
+		"cache_size",
+		320,
+		(
+			"Disk space for the pages and covers the song browser keeps, so they show right "
+			+ "away. At least %d." % BROWSER_MIN_CACHE_SIZE_MB
+		)
+	)
+	browser_config.set_config_path(conf_dir.path_join("browser_config.json"))
+	browser_config.load_config()
+	browser_config.config_changed.connect(_apply_browser_config)
+	_apply_browser_config()
+
+	# Panels used to download covers there, the image cache has a dir of its own now
 	var old_cache_dir: String = PluginCoordinator.get_cache_dir("Spotify Panel")
 	for file in ConfLib.list_files_in_dir(old_cache_dir):
 		DirAccess.remove_absolute(file)
@@ -220,6 +257,7 @@ func _ready() -> void:
 	_token_request.request_completed.connect(_on_token_request_completed)
 	add_child(_token_request)
 	add_child(image_cache)
+	add_child(response_cache)
 	soloist_process.status_changed.connect(_on_soloist_process_status_changed)
 	add_child(soloist_process)
 	soloist_socket.auth_state_changed.connect(soloist_state_changed.emit)
@@ -287,6 +325,8 @@ func set_credentials(
 	access_token = new_access_token
 	_granted_scope = scope
 	_save_credentials()
+	# It may be another account, with another library
+	response_cache.clear()
 	authentication_changed.emit()
 
 
@@ -336,7 +376,8 @@ func show_browser() -> void:
 
 
 ## Opens the plugin settings: the authentication wizard, the Soloist tab, which comes first
-## with [param soloist_first], and the session tab. Stacked onto a popup that's already open.
+## with [param soloist_first], and the session and browser tabs. Stacked onto a popup that's
+## already open.
 func open_settings(soloist_first: bool = false) -> void:
 	var auth_wizard: SpotifyAuthWizard = SpotifyAuthWizard.new(self)
 	auth_wizard.name = "Authentication Wizard"
@@ -347,12 +388,17 @@ func open_settings(soloist_first: bool = false) -> void:
 	var session_editor: Config.ConfigEditor = session_config.generate_editor()
 	session_editor.name = "Session"
 	tabs.append(session_editor)
+	var browser_editor: Config.ConfigEditor = browser_config.generate_editor()
+	browser_editor.name = "Browser"
+	tabs.append(browser_editor)
 	PopupManager.push_stack_item(
 		tabs,
 		func() -> void:
 			soloist_settings.apply()
 			session_editor.apply()
 			session_config.save()
+			browser_editor.apply()
+			browser_config.save()
 	)
 
 
@@ -619,6 +665,16 @@ func _apply_session_config() -> void:
 	session_first_add = data["first_add"]
 	session_auto_start = data["auto_start"]
 	session.set_lookahead(data["lookahead"])
+
+
+func _apply_browser_config() -> void:
+	var data: Dictionary = browser_config.get_as_dict()
+	response_cache.set_enabled(data["cache_enabled"])
+	image_cache.set_disk_enabled(data["cache_enabled"])
+	var size_mb: int = maxi(data["cache_size"], BROWSER_MIN_CACHE_SIZE_MB)
+	var pages_bytes: int = int((size_mb << 20) * BROWSER_PAGES_CACHE_SHARE)
+	response_cache.set_max_bytes(pages_bytes)
+	image_cache.set_max_disk_bytes((size_mb << 20) - pages_bytes)
 
 
 func _soloist_data_dir() -> String:

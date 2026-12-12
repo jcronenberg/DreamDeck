@@ -29,6 +29,9 @@ const SONGS_SOURCE: String = "songs"
 
 var controller: SpotifyController
 var image_cache: SpotifyImageCache
+## Request queue of the views. Not one per view, as freeing an HTTPRequest mid-request blocks
+## until it's done.
+var view_api: SpotifyRequestQueue
 
 var _command_api: SpotifyRequestQueue
 var _stack: Array[SpotifyBrowserView] = []
@@ -40,6 +43,8 @@ var _user_id: String = ""
 
 var _view_parent: PanelContainer = PanelContainer.new()
 var _back_button: Button = Button.new()
+# Shown while the current view is outdated
+var _refresh_button: Button = Button.new()
 var _title_label: Label = SpotifyTapButton.create_label("", 24, 1.0)
 var _toast_label: Label = SpotifyTapButton.create_label("", 16, 0.8)
 var _toast_timer: Timer = Timer.new()
@@ -86,6 +91,8 @@ func _init(spotify_controller: SpotifyController) -> void:
 
 	_command_api = controller.create_request_queue()
 	add_child(_command_api)
+	view_api = controller.create_request_queue()
+	add_child(view_api)
 
 	_mini_player = SpotifyMiniPlayer.new(self)
 	theme = _create_theme()
@@ -137,6 +144,7 @@ func open() -> void:
 		position.y = maxi(position.y - int(title_height / 2.0), title_height)
 	else:
 		show()
+		_on_view_shown_again()
 	grab_focus()
 	if _current_view() == _search_view:
 		_search_view.focus_search()
@@ -159,18 +167,33 @@ func open_item(item: Dictionary) -> void:
 	var key: String = "%s:%s" % [type, id]
 	if id.is_empty() or (_current_view() and _current_view().item_key == key):
 		return
-	var view: SpotifyBrowserView
-	match type:
-		"album":
-			view = SpotifyAlbumView.new(id)
-		"artist":
-			view = SpotifyArtistView.new(id)
-		"playlist":
-			view = SpotifyPlaylistView.new(id)
-		_:
-			return
+	var create_view: Callable = _create_item_view.bind(type, id)
+	var view: SpotifyBrowserView = create_view.call()
+	if not view:
+		return
 	view.item_key = key
+	view.recreate = create_view
 	open_view(view)
+
+
+## Reloads the current view, showing what the background checks of its cached data found.
+func reload_view() -> void:
+	var view: SpotifyBrowserView = _current_view()
+	if view == _search_view:
+		_search_view.reload()
+		return
+	if not view or not view.recreate.is_valid():
+		return
+	var new_view: SpotifyBrowserView = view.recreate.call()
+	new_view.recreate = view.recreate
+	new_view.item_key = view.item_key
+	new_view.restore_scroll = view.scroll_vertical
+	clear_selection()
+	view.hide()
+	view.queue_free()
+	_stack[-1] = new_view
+	_add_view(new_view)
+	_update_top_bar()
 
 
 func go_back() -> void:
@@ -180,6 +203,7 @@ func go_back() -> void:
 	_stack.pop_back().queue_free()
 	_stack.back().show()
 	_update_top_bar()
+	_on_view_shown_again()
 
 
 ## Creates a row for [param track] with its menu hooked up. Tapping the row selects it,
@@ -561,6 +585,13 @@ func _build_ui() -> void:
 	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast_label.visible = false
 	top_bar.add_child(_toast_label)
+	_refresh_button.text = "Refresh"
+	_refresh_button.theme_type_variation = SpotifyTheme.PADDED_BUTTON
+	_refresh_button.focus_mode = Control.FOCUS_NONE
+	_refresh_button.custom_minimum_size = Vector2(96, 48)
+	_refresh_button.visible = false
+	_refresh_button.pressed.connect(reload_view)
+	top_bar.add_child(_refresh_button)
 	_toast_timer.one_shot = true
 	_toast_timer.timeout.connect(func() -> void: _toast_label.visible = false)
 	add_child(_toast_timer)
@@ -640,11 +671,15 @@ func _on_sidebar_button_pressed(button: Button, get_view: Callable) -> void:
 		_sidebar_button.set_pressed_no_signal(true)
 		return
 	_sidebar_button = button
-	_set_root_view(get_view.call())
+	var view: SpotifyBrowserView = get_view.call()
+	if view != _search_view:
+		view.recreate = get_view
+	_set_root_view(view)
 
 
 # Replaces the whole navigation with [param view]. The search view is kept, the others freed.
 func _set_root_view(view: SpotifyBrowserView) -> void:
+	var was_current: bool = _current_view() == view
 	clear_selection()
 	for old_view in _stack:
 		if old_view == _search_view:
@@ -652,16 +687,43 @@ func _set_root_view(view: SpotifyBrowserView) -> void:
 		elif old_view != view:
 			old_view.queue_free()
 	_stack = [view]
-	if not view.get_parent():
+	var shown_before: bool = view.get_parent() != null
+	if not shown_before:
 		_add_view(view)
 	view.show()
 	_update_top_bar()
+	# Kept from before, like the search view. Already on screen, it only gets checked.
+	if was_current:
+		view.check_for_changes()
+	elif shown_before:
+		_on_view_shown_again()
 
 
 func _add_view(view: SpotifyBrowserView) -> void:
 	view.browser = self
 	view.title_changed.connect(func(_title: String) -> void: _update_top_bar())
+	view.outdated_changed.connect(_update_top_bar)
 	_view_parent.add_child(view)
+
+
+# For the current view after it was hidden. A pending refresh gets loaded right away, it can't
+# move anything under the user's finger yet.
+func _on_view_shown_again() -> void:
+	if _current_view().outdated:
+		reload_view()
+	else:
+		_current_view().check_for_changes()
+
+
+func _create_item_view(type: String, id: String) -> SpotifyBrowserView:
+	match type:
+		"album":
+			return SpotifyAlbumView.new(id)
+		"artist":
+			return SpotifyArtistView.new(id)
+		"playlist":
+			return SpotifyPlaylistView.new(id)
+	return null
 
 
 func _current_view() -> SpotifyBrowserView:
@@ -671,6 +733,7 @@ func _current_view() -> SpotifyBrowserView:
 func _update_top_bar() -> void:
 	_back_button.disabled = _stack.size() <= 1
 	_title_label.text = _current_view().title if _current_view() else ""
+	_refresh_button.visible = _current_view() != null and _current_view().outdated
 
 
 func _update_warning() -> void:
@@ -734,6 +797,8 @@ func _on_toggle_liked_response(response_code: int, data: Variant, uri: String, l
 		show_toast(SpotifyRequestQueue.error_text(response_code, data))
 		return
 	_liked[uri] = liked
+	# So Liked Songs gets checked even if it was just loaded
+	controller.response_cache.expire()
 	show_toast("Added to Liked Songs" if liked else "Removed from Liked Songs")
 
 

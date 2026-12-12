@@ -11,6 +11,9 @@ var _next_label: Label = SpotifyTapButton.create_label("Next up", 22, 1.0)
 var _next_box: VBoxContainer = VBoxContainer.new()
 var _soloist: SoloistPlayback
 var _shown_uri: String = ""
+# The queue is shared and may still hold a request of a closed queue view, so is_pending() alone
+# isn't enough. Neither is this alone, the queue drops requests unanswered without an account.
+var _requesting: bool = false
 
 
 func _load_view() -> void:
@@ -42,10 +45,11 @@ func refresh() -> void:
 		_soloist.request_queue()
 		_show_queue(_soloist.item, _soloist.upcoming)
 		return
-	if api.is_pending(QUEUE_URL):
+	if _requesting and api.is_pending(QUEUE_URL):
 		return
 	if _now_box.get_child_count() == 0:
 		show_message("Loading...")
+	_requesting = true
 	api.send_request(QUEUE_URL, _on_queue_response)
 
 
@@ -74,6 +78,7 @@ func _on_playback_commanded() -> void:
 
 
 func _on_queue_response(response_code: int, data: Variant) -> void:
+	_requesting = false
 	if _soloist.available:
 		return
 	if response_code != HTTPClient.RESPONSE_OK or typeof(data) != TYPE_DICTIONARY:

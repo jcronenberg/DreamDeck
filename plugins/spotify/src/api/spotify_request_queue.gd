@@ -37,7 +37,7 @@ func send_request(
 	method: HTTPClient.Method = HTTPClient.METHOD_GET,
 	body: String = ""
 ) -> void:
-	_queue.append(Request.new(_absolute_url(url), callback, method, body))
+	_queue.append(Request.new(absolute_url(url), callback, method, body))
 	_process_queue()
 
 
@@ -54,13 +54,24 @@ func send_player_request(
 
 ## Whether a request for [param url] (see [method send_request]) is queued or being sent.
 func is_pending(url: String) -> bool:
-	url = _absolute_url(url)
+	url = absolute_url(url)
 	if _active_request and _active_request.url == url:
 		return true
 	for request in _queue:
 		if request.url == url:
 			return true
 	return false
+
+
+## Drops the requests for [param url] that haven't been sent yet. Returns whether there were any.
+func cancel(url: String) -> bool:
+	url = absolute_url(url)
+	var found: bool = false
+	for i in range(_queue.size() - 1, -1, -1):
+		if _queue[i].url == url:
+			_queue.remove_at(i)
+			found = true
+	return found
 
 
 ## Drops all requests that haven't been sent yet.
@@ -91,7 +102,8 @@ static func error_text(response_code: int, data: Variant) -> String:
 	return "Request failed (%d)." % response_code
 
 
-static func _absolute_url(url: String) -> String:
+## [param url] prefixed with the api base url, if it's relative.
+static func absolute_url(url: String) -> String:
 	return url if url.begins_with("https://") else SpotifyController.BASE_API_URL + url
 
 
@@ -196,7 +208,7 @@ func _on_player_response(
 		and not "device_id=" in url
 	):
 		var separator: String = "&" if "?" in url else "?"
-		var retry_url: String = _absolute_url(url + separator + "device_id=" + device_id)
+		var retry_url: String = absolute_url(url + separator + "device_id=" + device_id)
 		# Ahead of the commands sent after it, so they keep their order
 		_queue.push_front(Request.new(retry_url, callback, method, body))
 		return
