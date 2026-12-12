@@ -6,6 +6,7 @@ extends Window
 ## only hides it, so the search and navigation survive reopening.
 
 const SIZE_RATIO: float = 0.85
+const MIN_SIZE: Vector2i = Vector2i(480, 360)
 const TOAST_DURATION: float = 3.0
 const SIDEBAR_WIDTH: float = 180.0
 # Between the sidebar entries and its scrollbar, while that's shown
@@ -17,8 +18,8 @@ const ROW_HOVER_COLOR: Color = Color(1, 1, 1, 0.06)
 const ROW_PRESSED_COLOR: Color = Color(1, 1, 1, 0.1)
 const CORNER_RADIUS: int = 8
 const LOGO: Texture2D = preload("res://plugins/spotify/icons/spotify.png")
-const LOGO_SIZE: int = 26
-const LOGO_TITLE_GAP: int = 10
+# How much of the title bar dragging keeps within DreamDeck's window, to drag it back
+const TITLE_BAR_KEPT_WIDTH: float = 96.0
 const SESSION_DIALOG_WIDTH: int = 560
 # Longer names get shortened in the dialog's button
 const SESSION_BUTTON_NAME_LENGTH: int = 28
@@ -37,6 +38,17 @@ var _command_api: SpotifyRequestQueue
 var _stack: Array[SpotifyBrowserView] = []
 var _search_view: SpotifySearchView = SpotifySearchView.new()
 var _shown_before: bool = false
+# Filling DreamDeck's window, see _set_maximized()
+var _maximized: bool = false
+var _restore_rect: Rect2i
+# The window border, which reaches past the content
+var _border: StyleBox
+var _title_bar: SpotifyTitleBar
+# Holds the title bar and the rest
+var _frame_box: VBoxContainer = VBoxContainer.new()
+# Where a title bar drag started, and the pointer's offset from the window's position
+var _drag_start: Vector2
+var _drag_offset: Vector2
 # Track uri -> whether it's in the user's Liked Songs, as far as known
 var _liked: Dictionary = {}
 var _user_id: String = ""
@@ -86,7 +98,7 @@ func _init(spotify_controller: SpotifyController) -> void:
 	image_cache = controller.image_cache
 	title = "Spotify"
 	theme_type_variation = &"LargeWindow"
-	min_size = Vector2i(480, 360)
+	min_size = MIN_SIZE
 	close_requested.connect(hide)
 
 	_command_api = controller.create_request_queue()
@@ -132,6 +144,8 @@ func _init(spotify_controller: SpotifyController) -> void:
 
 func _ready() -> void:
 	_set_up_title_bar()
+	get_tree().root.size_changed.connect(_on_dreamdeck_resized)
+	size_changed.connect(_on_size_changed)
 
 
 ## Shows the window, or brings it to the front if already shown.
@@ -139,9 +153,6 @@ func open() -> void:
 	if not _shown_before:
 		_shown_before = true
 		popup_centered_ratio(SIZE_RATIO)
-		# Centers the title bar and the content together, the title bar sits above the position
-		var title_height: int = get_theme_constant("title_height")
-		position.y = maxi(position.y - int(title_height / 2.0), title_height)
 	else:
 		show()
 		_on_view_shown_again()
@@ -533,23 +544,125 @@ func _create_theme() -> Theme:
 	return browser_theme
 
 
-# Overrides, not theme items, so the session dialog keeps its own centered title
+# Replaces Godot's title bar with SpotifyTitleBar, at the top of the content. Godot's frame
+# stays, for the shadow and resizing by the edges. Overrides, not theme items, so the session
+# dialog keeps Godot's title bar.
 func _set_up_title_bar() -> void:
-	var logo_image: Image = LOGO.get_image()
-	# The logo has no mipmaps, it would look jagged scaled down while drawing
-	logo_image.resize(LOGO_SIZE, LOGO_SIZE, Image.INTERPOLATE_LANCZOS)
-	var frame: TitleBarFrame = TitleBarFrame.new(
-		get_theme_stylebox("embedded_border"), ImageTexture.create_from_image(logo_image)
+	var title_height: int = get_theme_constant("title_height")
+	_border = get_theme_stylebox("embedded_border").duplicate()
+	var flat_border: StyleBoxFlat = _border as StyleBoxFlat
+	var border_top: float = 0.0
+	if flat_border:
+		# Its top margin held Godot's title bar
+		flat_border.expand_margin_top = flat_border.expand_margin_bottom
+		border_top = flat_border.expand_margin_top
+	_title_bar = SpotifyTitleBar.new(
+		title,
+		LOGO,
+		title_height - border_top,
+		get_theme_font("title_font"),
+		get_theme_font_size("title_font_size"),
+		get_theme_color("title_color"),
+		get_theme_icon("close"),
+		get_theme_icon("close_pressed")
 	)
-	frame.title = title
-	frame.title_height = get_theme_constant("title_height")
-	frame.font = get_theme_font("title_font")
-	frame.font_size = get_theme_font_size("title_font_size")
-	frame.font_color = get_theme_color("title_color")
+	_title_bar.maximize_pressed.connect(func() -> void: _set_maximized(not _maximized))
+	_title_bar.close_pressed.connect(hide)
+	_title_bar.drag_started.connect(_on_title_drag_started)
+	_title_bar.dragged.connect(_on_title_dragged)
+	_frame_box.add_child(_title_bar)
+	_frame_box.move_child(_title_bar, 0)
+
 	for style_name in ["embedded_border", "embedded_unfocused_border"]:
-		add_theme_stylebox_override(style_name, frame)
-	# The frame draws the title on the left instead
+		add_theme_stylebox_override(style_name, _border)
+	add_theme_constant_override("title_height", 0)
+	# Godot still draws its title and close icon, though they can't be clicked anymore
 	add_theme_color_override("title_color", Color.TRANSPARENT)
+	var blank: ImageTexture = ImageTexture.create_from_image(
+		Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	)
+	add_theme_icon_override("close", blank)
+	add_theme_icon_override("close_pressed", blank)
+
+
+# Fills DreamDeck's window, or returns to the size and position from before.
+func _set_maximized(maximized: bool) -> void:
+	if maximized == _maximized:
+		return
+	_maximized = maximized
+	_title_bar.maximized = maximized
+	if maximized:
+		_restore_rect = Rect2i(position, size)
+		_fill_dreamdeck()
+	else:
+		position = _restore_rect.position
+		size = _restore_rect.size
+
+
+func _fill_dreamdeck() -> void:
+	var rect: Rect2i = _get_maximized_rect()
+	position = rect.position
+	size = rect.size
+
+
+# DreamDeck's window minus the border around the content.
+func _get_maximized_rect() -> Rect2i:
+	var area: Rect2 = get_tree().root.get_visible_rect()
+	var margins: Rect2 = Rect2()
+	var flat_border: StyleBoxFlat = _border as StyleBoxFlat
+	if flat_border:
+		margins = Rect2(
+			flat_border.expand_margin_left,
+			flat_border.expand_margin_top,
+			flat_border.expand_margin_right,
+			flat_border.expand_margin_bottom
+		)
+	var start: Vector2 = area.position + margins.position
+	var end: Vector2 = area.end - margins.size
+	return Rect2i(Vector2i(start.ceil()), Vector2i((end - start).floor()))
+
+
+func _on_dreamdeck_resized() -> void:
+	if _maximized:
+		_fill_dreamdeck()
+
+
+# Resizing it by hand ends filling DreamDeck's window
+func _on_size_changed() -> void:
+	if _maximized and size != _get_maximized_rect().size:
+		_maximized = false
+		_title_bar.maximized = false
+
+
+# Never narrower than the content, which would cut off the title bar's buttons on the right. Not
+# wrap_controls, that grows the height too while views fill.
+func _update_min_width() -> void:
+	min_size.x = maxi(MIN_SIZE.x, ceili(_frame_box.get_combined_minimum_size().x))
+
+
+func _on_title_drag_started(pointer: Vector2) -> void:
+	_drag_start = pointer
+	_drag_offset = pointer - Vector2(position)
+
+
+func _on_title_dragged(pointer: Vector2) -> void:
+	if _maximized:
+		# Not for the jitter of a double tap
+		if pointer.distance_to(_drag_start) < SpotifyTapButton.DRAG_THRESHOLD:
+			return
+		# Restored under the pointer, at the same spot of the title bar
+		var grab_ratio: float = _drag_offset.x / size.x
+		_set_maximized(false)
+		_drag_offset.x = grab_ratio * size.x
+	var area: Rect2 = get_tree().root.get_visible_rect()
+	var new_position: Vector2 = pointer - _drag_offset
+	new_position.x = clampf(
+		new_position.x,
+		area.position.x - size.x + TITLE_BAR_KEPT_WIDTH,
+		area.end.x - TITLE_BAR_KEPT_WIDTH
+	)
+	new_position.y = clampf(new_position.y, area.position.y, area.end.y - _title_bar.size.y)
+	position = Vector2i(new_position)
 
 
 func _create_rounded_style(color: Color) -> StyleBoxFlat:
@@ -563,8 +676,12 @@ func _build_ui() -> void:
 	var margin: MarginContainer = MarginContainer.new()
 	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 8)
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(margin)
+	_frame_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frame_box.add_theme_constant_override("separation", 0)
+	add_child(_frame_box)
+	_frame_box.minimum_size_changed.connect(_update_min_width)
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_frame_box.add_child(margin)
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)
 	margin.add_child(vbox)
@@ -1008,46 +1125,3 @@ func _on_player_command_response(
 	else:
 		show_toast(SpotifyRequestQueue.error_text(response_code, data))
 
-
-## The theme's window frame, with the Spotify logo and the title on the left of the title bar.
-class TitleBarFrame:
-	extends StyleBox
-
-	var title: String = ""
-	var title_height: int = 0
-	var font: Font
-	var font_size: int = 16
-	var font_color: Color = Color.WHITE
-
-	var _frame: StyleBox
-	var _logo: Texture2D
-	# How far the frame reaches past the content on the left
-	var _frame_margin: float = 0.0
-
-	func _init(frame: StyleBox, logo: Texture2D) -> void:
-		_frame = frame
-		_logo = logo
-		var flat_frame: StyleBoxFlat = frame as StyleBoxFlat
-		if flat_frame:
-			_frame_margin = flat_frame.expand_margin_left
-
-	# [param rect] is the window's content, the title bar sits above it
-	func _draw(to_canvas_item: RID, rect: Rect2) -> void:
-		_frame.draw(to_canvas_item, rect)
-		var center_y: float = rect.position.y - title_height / 2.0
-		# The same inset from the top and the left
-		var left: float = rect.position.x - _frame_margin + (title_height - LOGO_SIZE) / 2.0
-		var logo_rect: Rect2 = Rect2(left, center_y - LOGO_SIZE / 2.0, LOGO_SIZE, LOGO_SIZE)
-		_logo.draw_rect(to_canvas_item, logo_rect, false, SpotifyTheme.ACCENT_COLOR)
-		var baseline: float = (
-			center_y + (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0
-		)
-		font.draw_string(
-			to_canvas_item,
-			Vector2(left + LOGO_SIZE + LOGO_TITLE_GAP, baseline),
-			title,
-			HORIZONTAL_ALIGNMENT_LEFT,
-			-1,
-			font_size,
-			font_color
-		)
