@@ -10,9 +10,7 @@ signal changed
 ## Emitted when the icon at [param url] finished loading.
 signal icon_loaded(url: String)
 
-const OFFICIAL_URL: String = (
-	"https://github.com/jcronenberg/DreamDeck-plugins/releases/download/index/index.json"
-)
+const OFFICIAL_URL: String = "https://github.com/jcronenberg/DreamDeck-plugins/releases/download/index/index.json"
 const FORMAT: int = 1
 const TIMEOUT: float = 20.0
 const MAX_INDEX_SIZE: int = 4 << 20

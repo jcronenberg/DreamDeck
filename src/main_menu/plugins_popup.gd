@@ -39,7 +39,7 @@ func populate_plugins() -> void:
 			_plugins.append(plugin)
 
 	_unloaded.clear()
-	for dir_name in PluginCoordinator.get_unloaded_installs():
+	for dir_name in PluginCoordinator.plugin_installer.get_unloaded():
 		if PluginBrowser.matches_search(%SearchEdit.text, _get_unloaded_name(dir_name), ""):
 			_unloaded.append(dir_name)
 
@@ -81,9 +81,9 @@ func _update_item_texts() -> void:
 
 # The name from the plugin's pack, as it isn't loaded.
 func _get_unloaded_name(dir_name: String) -> String:
-	var install_dir: String = PluginCoordinator.get_installs_dir().path_join(dir_name)
+	var installs_dir: String = PluginCoordinator.plugin_installer.get_installs_dir()
 	var plugin_json: Dictionary = InstalledPlugins.read_pack_plugin_json(
-		install_dir.path_join(InstalledPlugins.PACK_FILE), dir_name
+		installs_dir.path_join(dir_name).path_join(InstalledPlugins.PACK_FILE), dir_name
 	)
 	return str(plugin_json.get("plugin_name", dir_name))
 

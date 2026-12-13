@@ -8,6 +8,8 @@ extends RefCounted
 ## Packs and native libraries can't be unloaded, so updates and removals are staged in
 ## [constant PENDING_DIR] and applied by [method apply_pending] at the next start.
 
+enum Pending { NONE, UPDATE, REMOVE }
+
 const PACK_FILE: String = "plugin.zip"
 const INSTALL_INFO_FILE: String = "install.json"
 const LIB_DIR: String = "lib"
@@ -20,9 +22,6 @@ const REMOVE_SUFFIX: String = ".remove"
 const ALLOWED_PACK_PREFIXES: Array[String] = [".godot/imported/", ".godot/exported/"]
 const CLASS_CACHE_FILE: String = ".godot/global_script_class_cache.cfg"
 const UID_CACHE_FILE: String = ".godot/uid_cache.bin"
-
-
-enum Pending { NONE, UPDATE, REMOVE }
 
 # The path of each global class by name, from before the first pack was mounted and from the
 # mounted packs. Godot only keeps the class list of the last mounted pack.

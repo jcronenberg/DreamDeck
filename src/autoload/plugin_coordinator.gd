@@ -36,10 +36,6 @@ var _builtin_loader: BuiltinLoader
 # _scenes example:
 # {"Spotify Panel": {"Spotify Panel1": scene, "Spotify Panel2": scene}, "Macroboard": {"Macroboard": scene}}
 var _scenes: Dictionary  # The already loaded scenes
-# Dir names of the installed plugins whose packs are mounted. Packs can't be unmounted.
-var _mounted_installs: Array[String] = []
-# Why installed plugins weren't mounted, by dir name, so they're only tried once.
-var _skipped_installs: Dictionary[String, String] = {}
 
 
 func _ready():
@@ -49,66 +45,12 @@ func _ready():
 	add_child(_builtin_loader)
 	_builtin_loader.plugin_load()
 
-	ConfLib.ensure_dir_exists(get_installs_dir())
-	InstalledPlugins.apply_pending(get_installs_dir())
 	add_child(plugin_index)
 	add_child(plugin_installer)
+	plugin_installer.installed.connect(_on_plugin_installed.unbind(1))
 
-	discover_plugins()
+	_discover_plugins()
 	load_activated_plugins()
-
-
-## Discovers the plugins in [constant BUNDLED_PLUGINS_DIR] and [constant PLUGINS_DIR] and adds
-## them to [member _plugins], after mounting the installed plugins into [constant PLUGINS_DIR].
-## Already discovered plugins are skipped, so this can be called again, e.g. after an install.
-func discover_plugins():
-	_mount_installed_plugins()
-
-	for dir_name in _list_plugin_dirs(BUNDLED_PLUGINS_DIR):
-		_add_plugin(BUNDLED_PLUGINS_DIR.path_join(dir_name), Plugin.Source.BUNDLED)
-
-	for dir_name in _list_plugin_dirs(PLUGINS_DIR):
-		var source: Plugin.Source = (
-			Plugin.Source.INSTALLED if dir_name in _mounted_installs else Plugin.Source.DEV
-		)
-		_add_plugin(PLUGINS_DIR.path_join(dir_name), source)
-
-
-## The dir plugins are installed to.
-func get_installs_dir() -> String:
-	return _conf_dir.path_join("plugins")
-
-
-## Whether the pack of the installed plugin [param dir_name] is loaded.
-func is_install_mounted(dir_name: String) -> bool:
-	return dir_name in _mounted_installs
-
-
-## Loads the plugin just installed into [param dir_name] and adds it to the plugins. Returns why
-## it couldn't be loaded, empty on success.
-func add_installed_plugin(dir_name: String) -> String:
-	_skipped_installs.erase(dir_name)
-	discover_plugins()
-	plugins_changed.emit()
-	return get_install_problem(dir_name)
-
-
-## Why the installed plugin [param dir_name] wasn't loaded, empty if it was or isn't installed.
-func get_install_problem(dir_name: String) -> String:
-	return _skipped_installs.get(dir_name, "")
-
-
-## The installed plugins that weren't loaded, other than those replaced by a checkout.
-func get_unloaded_installs() -> Array[String]:
-	var dir_names: Array[String] = []
-	for dir_name in _skipped_installs:
-		# Removing one that isn't loaded deletes it right away.
-		if (
-			not find_plugin_by_dir(dir_name)
-			and DirAccess.dir_exists_absolute(get_installs_dir().path_join(dir_name))
-		):
-			dir_names.append(dir_name)
-	return dir_names
 
 
 ## The plugin in [constant PLUGINS_DIR] named [param dir_name], installed or from a checkout. Null
@@ -132,12 +74,6 @@ func find_name_conflict(dir_name: String, names: Array[String]) -> Plugin:
 	return null
 
 
-## Restarts DreamDeck with the same arguments, e.g. to apply staged plugin updates.
-func restart() -> void:
-	OS.set_restart_on_exit(true, _get_restart_arguments())
-	get_tree().quit()
-
-
 ## Whether [param min_api_version] is satisfied by [constant DREAMDECK_VERSION]: same major and
 ## at least the same minor version. An empty version is always satisfied.
 static func is_api_compatible(min_api_version: String) -> bool:
@@ -154,44 +90,24 @@ static func is_api_compatible(min_api_version: String) -> bool:
 	return int(dd_version[1]) >= int(plugin_min[1])
 
 
-# OS.get_cmdline_args() lacks the arguments Godot handles itself, like --main-pack.
-static func _get_restart_arguments() -> PackedStringArray:
-	var file: FileAccess = (
-		FileAccess.open("/proc/self/cmdline", FileAccess.READ) if OS.get_name() == "Linux" else null
-	)
-	if file:
-		var data: PackedByteArray = file.get_buffer(1 << 20)
-		var arguments: PackedStringArray = []
-		var start: int = 0
-		for i in data.size():
-			if data[i] == 0:
-				arguments.append(data.slice(start, i).get_string_from_utf8())
-				start = i + 1
-		# The first one is the executable.
-		return arguments.slice(1)
+# Discovers the plugins in BUNDLED_PLUGINS_DIR and PLUGINS_DIR, after mounting the installed
+# plugins into PLUGINS_DIR. Already discovered plugins are skipped, so this can run again.
+func _discover_plugins() -> void:
+	plugin_installer.mount_all()
 
-	var arguments: PackedStringArray = OS.get_cmdline_args()
-	if not OS.get_cmdline_user_args().is_empty():
-		arguments.append("--")
-		arguments.append_array(OS.get_cmdline_user_args())
-	return arguments
+	for dir_name in _list_plugin_dirs(BUNDLED_PLUGINS_DIR):
+		_add_plugin(BUNDLED_PLUGINS_DIR.path_join(dir_name), Plugin.Source.BUNDLED)
 
-
-func _mount_installed_plugins() -> void:
-	for dir_name in InstalledPlugins.list(get_installs_dir()):
-		if dir_name in _mounted_installs or _skipped_installs.has(dir_name):
-			continue
-		# A checkout of the plugins repo takes precedence, so the code being worked on is used.
-		var problem: String = (
-			"The checkout in %s is used instead" % PLUGINS_DIR.path_join(dir_name)
-			if FileAccess.file_exists(PLUGINS_DIR.path_join(dir_name).path_join("plugin.json"))
-			else InstalledPlugins.mount(get_installs_dir().path_join(dir_name))
+	for dir_name in _list_plugin_dirs(PLUGINS_DIR):
+		var source: Plugin.Source = (
+			Plugin.Source.INSTALLED if plugin_installer.is_mounted(dir_name) else Plugin.Source.DEV
 		)
-		if problem.is_empty():
-			_mounted_installs.append(dir_name)
-		else:
-			_skipped_installs[dir_name] = problem
-			push_warning("Plugin %s: Not loading the installed version: %s" % [dir_name, problem])
+		_add_plugin(PLUGINS_DIR.path_join(dir_name), source)
+
+
+func _on_plugin_installed() -> void:
+	_discover_plugins()
+	plugins_changed.emit()
 
 
 func _add_plugin(base_dir: String, source: Plugin.Source) -> void:
@@ -437,7 +353,7 @@ func _reinit() -> void:
 	_scenes = {}
 
 	# Reinit
-	discover_plugins()
+	_discover_plugins()
 	load_activated_plugins()
 
 

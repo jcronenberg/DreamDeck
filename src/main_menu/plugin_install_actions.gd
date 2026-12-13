@@ -42,7 +42,7 @@ func _init() -> void:
 	_install_button.pressed.connect(_on_install_button_pressed)
 	_remove_button.pressed.connect(_on_remove_button_pressed)
 	_undo_button.pressed.connect(_on_undo_button_pressed)
-	_restart_button.pressed.connect(PluginCoordinator.restart)
+	_restart_button.pressed.connect(PluginCoordinator.plugin_installer.restart)
 
 
 func _ready() -> void:
@@ -127,8 +127,8 @@ func refresh() -> void:
 		_undo_button.visible = true
 		_restart_button.visible = true
 	elif installed:
-		if not PluginCoordinator.is_install_mounted(_dir_name):
-			var problem: String = PluginCoordinator.get_install_problem(_dir_name)
+		if not installer.is_mounted(_dir_name):
+			var problem: String = installer.get_load_problem(_dir_name)
 			status = "Not loaded: %s" % problem if not problem.is_empty() else "Not loaded"
 		elif not update.is_empty():
 			status = "Version %s is available" % update

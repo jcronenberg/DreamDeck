@@ -220,8 +220,8 @@ func _update_status() -> void:
 
 	_status_label.text = "\n".join(lines)
 	_status_label.visible = not _status_label.text.is_empty()
-	var is_error: bool = _message_is_error or (
-		not index.is_fetching() and not index.get_errors().is_empty()
+	var is_error: bool = (
+		_message_is_error or (not index.is_fetching() and not index.get_errors().is_empty())
 	)
 	if is_error:
 		_status_label.add_theme_color_override("font_color", ERROR_COLOR)
