@@ -152,8 +152,12 @@ func _is_modifier(keycode: Key) -> bool:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is LineEdit or node is TextEdit:
-		node.focus_entered.connect(_on_text_control_focus_entered.bind(node))
+	if not (node is LineEdit or node is TextEdit):
+		return
+	# Nodes can be added again, e.g. when the popup returns to a previous level.
+	var on_entered: Callable = _on_text_control_focus_entered.bind(node)
+	if not node.focus_entered.is_connected(on_entered):
+		node.focus_entered.connect(on_entered)
 		node.focus_exited.connect(_on_text_control_focus_exited.bind(node))
 
 
