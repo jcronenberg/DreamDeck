@@ -84,16 +84,19 @@ var _controllers: Dictionary = {}
 
 # Continuous checking if a scene in [member _load_queue] is loaded.
 func _process(_delta):
-	for load_item in _load_queue:
+	for load_item: String in _load_queue.duplicate():
 		var load_status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(
 			load_item
 		)
+		if load_status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		_load_queue.erase(load_item)
 		if load_status == ResourceLoader.THREAD_LOAD_LOADED:
 			add_resource(load_item, ResourceLoader.load_threaded_get(load_item))
-		elif load_status == ResourceLoader.THREAD_LOAD_FAILED:
+		else:
 			push_error("Error loading %s" % load_item)
 
-	if len(_load_queue) == 0:
+	if _load_queue.is_empty():
 		set_process(false)
 
 
