@@ -165,6 +165,8 @@ func _on_plugin_selector_list_item_selected(index: int) -> void:
 
 
 func _on_activate_check_button_toggled(_toggled: bool) -> void:
+	# Activating fails if the plugin's native libraries don't load.
+	%ActivateCheckButton.set_pressed_no_signal(_plugins[_current_plugin].is_activated())
 	%SettingsButton.visible = _plugins[_current_plugin].show_settings_button()
 	PluginCoordinator.save_activated_plugins()
 

@@ -402,6 +402,14 @@ class Plugin:
 			)
 			return
 
+		# Native libraries can't be unloaded, so a deactivated plugin's are only loaded when needed.
+		if (
+			activated
+			and source == Source.INSTALLED
+			and not PluginCoordinator.plugin_installer.load_libraries(base_dir.get_file())
+		):
+			return
+
 		if activated and not _loader:
 			_loader = load(base_dir.path_join("loader.gd")).new()
 			PluginCoordinator.add_child(_loader)

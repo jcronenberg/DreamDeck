@@ -134,8 +134,8 @@ static func read_pack_plugin_json(pack_path: String, dir_name: String) -> Dictio
 	return data if typeof(data) == TYPE_DICTIONARY else {}
 
 
-## Loads the installed plugin in [param install_dir]: its GDExtension libraries, then its pack.
-## Returns why it can't be used, empty on success.
+## Mounts the pack of the installed plugin in [param install_dir]. Its GDExtension libraries are
+## loaded separately, see [method load_libraries]. Returns why it can't be used, empty on success.
 static func mount(install_dir: String) -> String:
 	var dir_name: String = install_dir.get_file()
 
@@ -154,22 +154,6 @@ static func mount(install_dir: String) -> String:
 	if not problem.is_empty():
 		return problem
 
-	var lib_dir: String = install_dir.path_join(LIB_DIR)
-	if DirAccess.dir_exists_absolute(lib_dir):
-		# Godot resolves the library relative to the .gdextension, which breaks for a relative path.
-		lib_dir = ConfLib.get_absolute_path(lib_dir)
-		for file_name in DirAccess.get_files_at(lib_dir):
-			if file_name.get_extension() != "gdextension":
-				continue
-			var status: GDExtensionManager.LoadStatus = GDExtensionManager.load_extension(
-				lib_dir.path_join(file_name)
-			)
-			if (
-				status != GDExtensionManager.LOAD_STATUS_OK
-				and status != GDExtensionManager.LOAD_STATUS_ALREADY_LOADED
-			):
-				return "Its library %s failed to load (%d)" % [file_name, status]
-
 	# Godot merges a pack's class and UID caches only from its own copies, which are only read
 	# if they replace the existing ones.
 	_get_class_paths()
@@ -178,6 +162,28 @@ static func mount(install_dir: String) -> String:
 	for global_class in ProjectSettings.get_global_class_list():
 		_class_paths[str(global_class["class"])] = str(global_class["path"])
 
+	return ""
+
+
+## Loads the GDExtension libraries of the installed plugin in [param install_dir]. They can't be
+## unloaded. Returns why they failed to load, empty on success.
+static func load_libraries(install_dir: String) -> String:
+	var lib_dir: String = install_dir.path_join(LIB_DIR)
+	if not DirAccess.dir_exists_absolute(lib_dir):
+		return ""
+	# Godot resolves the library relative to the .gdextension, which breaks for a relative path.
+	lib_dir = ConfLib.get_absolute_path(lib_dir)
+	for file_name in DirAccess.get_files_at(lib_dir):
+		if file_name.get_extension() != "gdextension":
+			continue
+		var status: GDExtensionManager.LoadStatus = GDExtensionManager.load_extension(
+			lib_dir.path_join(file_name)
+		)
+		if (
+			status != GDExtensionManager.LOAD_STATUS_OK
+			and status != GDExtensionManager.LOAD_STATUS_ALREADY_LOADED
+		):
+			return "Its library %s failed to load (%d)" % [file_name, status]
 	return ""
 
 

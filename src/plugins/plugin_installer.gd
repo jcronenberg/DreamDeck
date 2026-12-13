@@ -2,9 +2,10 @@ class_name PluginInstaller
 extends Node
 ## Installs, updates, removes and loads the plugins in [method get_installs_dir].
 ##
-## A plugin that isn't loaded is installed and loaded right away. Packs and native libraries can't
-## be unloaded, so updating or removing a loaded plugin is staged and applied at the next start by
-## [method InstalledPlugins.apply_pending].
+## Every installed plugin's pack is mounted at startup, its native libraries only once it's
+## activated. A plugin that isn't loaded is installed and loaded right away. Packs and native
+## libraries can't be unloaded, so updating or removing a loaded plugin is staged and applied at
+## the next start by [method InstalledPlugins.apply_pending].
 
 ## Emitted when an install, update or removal of [param dir_name] started or ended.
 signal changed(dir_name: String)
@@ -32,6 +33,8 @@ var _errors: Dictionary[String, String] = {}
 var _mounted: Array[String] = []
 # Why installed plugins weren't mounted, by dir name, so they're only tried once.
 var _load_problems: Dictionary[String, String] = {}
+# Whether the libraries of an installed plugin loaded, by dir name, so they're only tried once.
+var _libraries_loaded: Dictionary[String, bool] = {}
 
 
 # Runs before the plugins are discovered.
@@ -71,6 +74,17 @@ func mount_all() -> void:
 ## Whether the pack of the installed plugin [param dir_name] is loaded.
 func is_mounted(dir_name: String) -> bool:
 	return dir_name in _mounted
+
+
+## Loads the GDExtension libraries of the mounted plugin [param dir_name], when it's activated.
+## Returns false if they failed to load, see [method get_error].
+func load_libraries(dir_name: String) -> bool:
+	if not _libraries_loaded.has(dir_name):
+		var install_dir: String = get_installs_dir().path_join(dir_name)
+		var problem: String = InstalledPlugins.load_libraries(install_dir)
+		_libraries_loaded[dir_name] = problem.is_empty()
+		_fail(dir_name, problem)
+	return _libraries_loaded[dir_name]
 
 
 ## Why the installed plugin [param dir_name] wasn't loaded, empty if it was or isn't installed.
