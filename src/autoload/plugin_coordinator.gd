@@ -76,7 +76,7 @@ func _mount_installed_plugins() -> void:
 		if dir_name in _mounted_installs or dir_name in _skipped_installs:
 			continue
 		# A checkout of the plugins repo takes precedence, so the code being worked on is used.
-		if DirAccess.dir_exists_absolute(PLUGINS_DIR.path_join(dir_name)):
+		if FileAccess.file_exists(PLUGINS_DIR.path_join(dir_name).path_join("plugin.json")):
 			push_warning(
 				(
 					"Plugin %s: Using %s instead of the installed version"

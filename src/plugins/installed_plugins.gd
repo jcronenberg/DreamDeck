@@ -82,6 +82,8 @@ static func mount(install_dir: String) -> bool:
 
 	var lib_dir: String = install_dir.path_join(LIB_DIR)
 	if DirAccess.dir_exists_absolute(lib_dir):
+		# Godot resolves the library relative to the .gdextension, which breaks for a relative path.
+		lib_dir = ConfLib.get_absolute_path(lib_dir)
 		for file_name in DirAccess.get_files_at(lib_dir):
 			if file_name.get_extension() != "gdextension":
 				continue
