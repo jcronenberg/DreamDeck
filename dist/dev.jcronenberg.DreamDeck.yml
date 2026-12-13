@@ -4,13 +4,6 @@ base-version: "4.7"
 runtime: org.freedesktop.Platform
 runtime-version: "26.08"
 sdk: org.freedesktop.Sdk
-sdk-extensions:
-  - org.freedesktop.Sdk.Extension.rust-stable
-build-options:
-  append-path: /usr/lib/sdk/rust-stable/bin
-  env:
-    # Fails to build with the 26.08 SDK
-    AWS_LC_SYS_NO_JITTER_ENTROPY: "1"
 command: dreamdeck
 rename-icon: dreamdeck
 
@@ -28,8 +21,6 @@ modules:
     buildsystem: simple
 
     sources:
-      - cargo-source1.json
-      - cargo-source2.json
       # Add checked out source from CI
       - type: dir
         path: ../
@@ -39,7 +30,5 @@ modules:
           - /app/bin/godot-runner --audio-driver Dummy --main-pack /app/bin/dreamdeck.pck "$@"
 
     build-commands:
-      - source /usr/lib/sdk/rust-stable/enable.sh
-      - make rust CARGO_FLAGS="--config cargo/config --offline"
       - mv dreamdeck bin/dreamdeck
       - make install-flatpak PREFIX=/app

@@ -29,24 +29,12 @@ jobs:
           unzip -o /tmp/godot.zip -d /tmp
           /tmp/Godot*.x86_64 --headless --import || true
           /tmp/Godot*.x86_64 --headless --export-pack "Linux" dreamdeck.pck
-      - name: Generate cargo sources
-        run: |
-          # Points at the image's own python packages, which would shadow the venv's
-          unset PYTHONPATH
-          git clone --depth=1 https://github.com/flatpak/flatpak-builder-tools.git /tmp/flatpak-builder-tools
-          python -m venv /tmp/cargo-venv
-          /tmp/cargo-venv/bin/pip install aiohttp PyYAML tomlkit
-          /tmp/cargo-venv/bin/python /tmp/flatpak-builder-tools/cargo/flatpak-cargo-generator.py \
-            -o "$GITHUB_WORKSPACE/dist/cargo-source1.json" "$GITHUB_WORKSPACE/plugins/ssh/rust/Cargo.lock"
-          /tmp/cargo-venv/bin/python /tmp/flatpak-builder-tools/cargo/flatpak-cargo-generator.py \
-            -o "$GITHUB_WORKSPACE/dist/cargo-source2.json" "$GITHUB_WORKSPACE/plugins/touch/rust/Cargo.lock"
       - name: Build flatpak
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: dreamdeck.flatpak
           manifest-path: dist/dev.jcronenberg.DreamDeck.yml
-          # Cargo locks as cache-keys because they contain the only relevant files that take a long time
-          cache-key: flatpak-builder-${{ hashFiles('plugins/touch/rust/Cargo.lock', 'plugins/ssh/rust/Cargo.lock') }}
+          cache-key: flatpak-builder-${{ hashFiles('dist/dev.jcronenberg.DreamDeck.yml') }}
           upload-artifact: false
       - name: Upload artifact
         uses: actions/upload-artifact@v4

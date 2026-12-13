@@ -1,7 +1,0 @@
-{
-  "plugin_name": "SSH",
-  "description": "Allows you to execute commands over SSH.",
-  "icon_path": "assets/ssh.png",
-  "version": "0.1.0",
-  "min_api_version": "0.1.0"
-}

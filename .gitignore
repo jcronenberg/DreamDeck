@@ -3,8 +3,8 @@ bin/*
 .godot/
 export.cfg
 
-plugins/ssh/rust/target
-plugins/touch/rust/target
+# The plugins repo is cloned here for development.
+/plugins/
 
 local_config/*
 !local_config/.gdignore
