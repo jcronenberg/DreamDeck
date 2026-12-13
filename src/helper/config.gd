@@ -121,6 +121,50 @@ func add_float(label: String, key: String, default_value: float, description: St
 	_config.append(FloatObject.new(label, key, default_value, description))
 
 
+## Adds an int object that is edited with a slider.[br]
+## [param label]: User facing name of this object when editing[br]
+## [param key]: Key string for the object (Will be what it is saved as on disk and also what you
+## get when running [method get_as_dict])[br]
+## [param default_value]: Default value[br]
+## [param min_value], [param max_value]: Range of the slider. Loaded values aren't clamped to it
+## until the user edits them, so clamp where the value is used if that matters.[br]
+## [param description](Optional): Description for what this config object does
+func add_int_slider(
+	label: String,
+	key: String,
+	default_value: int,
+	min_value: int,
+	max_value: int,
+	description: String = ""
+) -> void:
+	_config.append(
+		IntSliderObject.new(label, key, default_value, min_value, max_value, description)
+	)
+
+
+## Adds a float object that is edited with a slider.[br]
+## [param label]: User facing name of this object when editing[br]
+## [param key]: Key string for the object (Will be what it is saved as on disk and also what you
+## get when running [method get_as_dict])[br]
+## [param default_value]: Default value[br]
+## [param min_value], [param max_value]: Range of the slider. Loaded values aren't clamped to it
+## until the user edits them, so clamp where the value is used if that matters.[br]
+## [param step]: Step size of the slider, also sets how many decimals are shown[br]
+## [param description](Optional): Description for what this config object does
+func add_float_slider(
+	label: String,
+	key: String,
+	default_value: float,
+	min_value: float,
+	max_value: float,
+	step: float,
+	description: String = ""
+) -> void:
+	_config.append(
+		FloatSliderObject.new(label, key, default_value, min_value, max_value, step, description)
+	)
+
+
 ## Adds a string object.[br]
 ## [param label]: User facing name of this object when editing[br]
 ## [param key]: Key string for the object (Will be what it is saved as on disk and also what you
@@ -352,6 +396,45 @@ class FloatObject:
 
 	func serialize() -> Dictionary:
 		return {_key: _value}
+
+
+class IntSliderObject:
+	extends IntObject
+	var min_value: int
+	var max_value: int
+
+	func _init(
+		label: String,
+		key: String,
+		value: int,
+		init_min_value: int,
+		init_max_value: int,
+		description: String = ""
+	):
+		super(label, key, value, description)
+		min_value = init_min_value
+		max_value = init_max_value
+
+
+class FloatSliderObject:
+	extends FloatObject
+	var min_value: float
+	var max_value: float
+	var step: float
+
+	func _init(
+		label: String,
+		key: String,
+		value: float,
+		init_min_value: float,
+		init_max_value: float,
+		init_step: float,
+		description: String = ""
+	):
+		super(label, key, value, description)
+		min_value = init_min_value
+		max_value = init_max_value
+		step = init_step
 
 
 class StringObject:
@@ -590,6 +673,8 @@ class ConfigEditor:
 		for object in _config_ref._config:
 			if object is BoolObject:
 				_object_editors.append(BoolEditor.new(object))
+			elif object is IntSliderObject or object is FloatSliderObject:
+				_object_editors.append(SliderEditor.new(object))
 			elif object is FilePathObject:
 				_object_editors.append(FilePathEditor.new(object))
 			elif object is IntObject:
@@ -788,6 +873,62 @@ class FloatEditor:
 
 	func get_value() -> float:
 		return _value_editor.value
+
+
+## Edits both [Config.IntSliderObject] and [Config.FloatSliderObject].
+class SliderEditor:
+	extends VariantEditor
+	var _slider: HSlider = HSlider.new()
+	var _value_label: Label = Label.new()
+	var _is_int: bool
+
+	func _init(object: ConfigObject):
+		super(object)
+
+		_is_int = object is IntSliderObject
+		if _is_int:
+			var int_object: IntSliderObject = object as IntSliderObject
+			_slider.min_value = int_object.min_value
+			_slider.max_value = int_object.max_value
+			_slider.step = 1
+		else:
+			var float_object: FloatSliderObject = object as FloatSliderObject
+			_slider.min_value = float_object.min_value
+			_slider.max_value = float_object.max_value
+			_slider.step = float_object.step
+		_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_child(_slider)
+
+		# Fixed width, so the slider doesn't shift while dragging.
+		_value_label.custom_minimum_size = Vector2(60, 0)
+		_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		add_child(_value_label)
+
+		set_value(object.get_value())
+		_slider.value_changed.connect(
+			func(_value: float) -> void:
+				_update_label()
+				value_changed.emit(get_value())
+		)
+
+	func set_value(value: float) -> void:
+		_slider.value = value
+		_update_label()
+
+	func get_value() -> Variant:
+		return int(_slider.value) if _is_int else _slider.value
+
+	## The slider, e.g. to draw something behind it with [member CanvasItem.show_behind_parent].
+	func get_slider() -> HSlider:
+		return _slider
+
+	func _update_label() -> void:
+		_value_label.text = (
+			str(int(_slider.value))
+			if _is_int
+			else String.num(_slider.value, step_decimals(_slider.step))
+		)
 
 
 class StringEditor:
