@@ -197,18 +197,19 @@ func _handle_event() -> void:
 
 
 # Registered windows win over the main one since they're expected to sit on
-# top. A minimized main window is excluded - its reported geometry is stale.
+# top (Godot doesn't expose the OS stacking order), even when it's fullscreen.
+# A minimized main window is excluded - its reported geometry is stale.
 func _resolve_target_window() -> Window:
+	var point: Vector2 = Vector2(_x_coord, _y_coord)
+	for window in _registered_windows:
+		if is_instance_valid(window) and window.visible and _window_rect(window).has_point(point):
+			return window
+
 	if (
 		(get_window().mode == Window.MODE_EXCLUSIVE_FULLSCREEN)
 		or (get_window().mode == Window.MODE_FULLSCREEN)
 	):
 		return get_window()
-
-	var point: Vector2 = Vector2(_x_coord, _y_coord)
-	for window in _registered_windows:
-		if is_instance_valid(window) and _window_rect(window).has_point(point):
-			return window
 
 	if (get_window().mode != Window.MODE_MINIMIZED) and _window_rect(get_window()).has_point(point):
 		return get_window()
