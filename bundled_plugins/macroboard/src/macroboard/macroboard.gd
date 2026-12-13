@@ -9,6 +9,9 @@ extends PluginSceneBase
 ## confirmed and canceled is not possible.
 signal confirm_dialog_closed(bool)
 
+## Path of the Macroboard scene, for anything that embeds a Macroboard outside the layout.
+const SCENE_PATH: String = "res://bundled_plugins/macroboard/src/macroboard/macroboard.tscn"
+
 # TODO make it a config setting
 ## The gap between buttons
 const BUTTON_GAP = 10
@@ -20,9 +23,11 @@ const BUTTON_GAP = 10
 var force_edit_mode: bool = false
 
 var _action_button: PackedScene = load(
-	"res://plugins/macroboard/src/buttons/macro_action_button.tscn"
+	"res://bundled_plugins/macroboard/src/buttons/macro_action_button.tscn"
 )
-var _no_button: PackedScene = load("res://plugins/macroboard/src/buttons/macro_no_button.tscn")
+var _no_button: PackedScene = load(
+	"res://bundled_plugins/macroboard/src/buttons/macro_no_button.tscn"
+)
 
 # The amount of rows and columns this [Macroboard] is supposed to have.
 var _max_buttons: Vector2

@@ -35,7 +35,7 @@ func _init() -> void:
 
 func open_editor(new_button: bool = false) -> void:
 	# Load default colors
-	var macro_theme: Theme = load("res://plugins/macroboard/themes/theme.tres")
+	var macro_theme: Theme = load("res://bundled_plugins/macroboard/themes/theme.tres")
 	_config.get_object("bg_color").set_default_value(
 		macro_theme.get_stylebox("normal", THEME_VARIATION).bg_color
 	)

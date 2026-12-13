@@ -4,8 +4,10 @@ extends PluginLoaderBase
 
 func _init():
 	plugin_name = "Macroboard"
-	scenes = {"Macroboard": "res://plugins/macroboard/src/macroboard/macroboard.tscn"}
-	controllers = {"MacroboardController": "res://plugins/macroboard/src/controller/controller.gd"}
+	scenes = {"Macroboard": Macroboard.SCENE_PATH}
+	controllers = {
+		"MacroboardController": "res://bundled_plugins/macroboard/src/controller/controller.gd"
+	}
 	has_settings = true
 
 

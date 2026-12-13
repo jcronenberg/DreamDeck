@@ -4,6 +4,10 @@ signal panels_changed
 
 const DREAMDECK_VERSION := "0.1.0"
 const FILENAME := "plugins.json"
+## Plugins that ship with DreamDeck.
+const BUNDLED_PLUGINS_DIR: String = "res://bundled_plugins"
+## Installed plugins are mounted here, and a checkout of the plugins repo lives here.
+const PLUGINS_DIR: String = "res://plugins"
 const DEFAULT_ACTIVATED_PLUGINS := {
 	"Macroboard": true,
 }
@@ -26,6 +30,10 @@ var _builtin_loader: BuiltinLoader
 # _scenes example:
 # {"Spotify Panel": {"Spotify Panel1": scene, "Spotify Panel2": scene}, "Macroboard": {"Macroboard": scene}}
 var _scenes: Dictionary  # The already loaded scenes
+# Dir names of the installed plugins whose packs are mounted. Packs can't be unmounted.
+var _mounted_installs: Array[String] = []
+# Dir names of the installed plugins that weren't mounted, so they're only tried once.
+var _skipped_installs: Array[String] = []
 
 
 func _ready():
@@ -35,33 +43,89 @@ func _ready():
 	add_child(_builtin_loader)
 	_builtin_loader.plugin_load()
 
+	ConfLib.ensure_dir_exists(get_installs_dir())
+	InstalledPlugins.apply_pending(get_installs_dir())
+
 	discover_plugins()
 	load_activated_plugins()
 
 
-# FIXME doesn't check if already there, so can't currently be called at runtime
-## Discovers all plugins at `res://plugins` and adds them to [member _plugins].
-## It also loads all files in [member _conf_dir]/plugins as resource packs.
+## Discovers the plugins in [constant BUNDLED_PLUGINS_DIR] and [constant PLUGINS_DIR] and adds
+## them to [member _plugins], after mounting the installed plugins into [constant PLUGINS_DIR].
+## Already discovered plugins are skipped, so this can be called again, e.g. after an install.
 func discover_plugins():
-	_runtime_load_plugins()
+	_mount_installed_plugins()
 
-	var discovered_plugins: Array = list_plugins()
-	for plugin_path in discovered_plugins:
-		var plugin_config: FileAccess = FileAccess.open(
-			"res://plugins/%s/plugin.json" % plugin_path, FileAccess.READ
+	for dir_name in _list_plugin_dirs(BUNDLED_PLUGINS_DIR):
+		_add_plugin(BUNDLED_PLUGINS_DIR.path_join(dir_name), Plugin.Source.BUNDLED)
+
+	for dir_name in _list_plugin_dirs(PLUGINS_DIR):
+		var source: Plugin.Source = (
+			Plugin.Source.INSTALLED if dir_name in _mounted_installs else Plugin.Source.DEV
 		)
-		if not plugin_config:
-			push_error("Plugin %s is missing it's plugin.json file" % plugin_path)
-			continue
+		_add_plugin(PLUGINS_DIR.path_join(dir_name), source)
 
-		var plugin_json: Variant = JSON.parse_string(plugin_config.get_as_text())
-		if not plugin_json or typeof(plugin_json) != TYPE_DICTIONARY:
-			push_error("Failed to parse %s's plugin.json" % plugin_path)
-			continue
 
-		var plugin: Plugin = Plugin.new(plugin_json, plugin_path)
-		_plugins.append(plugin)
-		_migrate_conf_dir(plugin)
+## The dir plugins are installed to.
+func get_installs_dir() -> String:
+	return _conf_dir.path_join("plugins")
+
+
+func _mount_installed_plugins() -> void:
+	for dir_name in InstalledPlugins.list(get_installs_dir()):
+		if dir_name in _mounted_installs or dir_name in _skipped_installs:
+			continue
+		# A checkout of the plugins repo takes precedence, so the code being worked on is used.
+		if DirAccess.dir_exists_absolute(PLUGINS_DIR.path_join(dir_name)):
+			push_warning(
+				(
+					"Plugin %s: Using %s instead of the installed version"
+					% [dir_name, PLUGINS_DIR.path_join(dir_name)]
+				)
+			)
+			_skipped_installs.append(dir_name)
+		elif InstalledPlugins.mount(get_installs_dir().path_join(dir_name)):
+			_mounted_installs.append(dir_name)
+		else:
+			_skipped_installs.append(dir_name)
+
+
+func _add_plugin(base_dir: String, source: Plugin.Source) -> void:
+	for plugin in _plugins:
+		if plugin.base_dir == base_dir:
+			return
+
+	var plugin_json: Variant = JSON.parse_string(
+		FileAccess.get_file_as_string(base_dir.path_join("plugin.json"))
+	)
+	if typeof(plugin_json) != TYPE_DICTIONARY:
+		push_error("Failed to parse %s" % base_dir.path_join("plugin.json"))
+		return
+
+	var plugin: Plugin = Plugin.new(plugin_json, base_dir, source)
+	for other in _plugins:
+		if other.plugin_name == plugin.plugin_name:
+			push_error(
+				(
+					"Plugin %s in %s is already provided by %s, skipping it"
+					% [plugin.plugin_name, base_dir, other.base_dir]
+				)
+			)
+			return
+
+	_plugins.append(plugin)
+	_migrate_conf_dir(plugin)
+
+
+# Only dirs with a plugin.json are plugins: res://plugins can be a git checkout with other files.
+func _list_plugin_dirs(base_dir: String) -> Array[String]:
+	var dir_names: Array[String] = []
+	if not DirAccess.dir_exists_absolute(base_dir):
+		return dir_names
+	for dir_name in DirAccess.get_directories_at(base_dir):
+		if FileAccess.file_exists(base_dir.path_join(dir_name).path_join("plugin.json")):
+			dir_names.append(dir_name)
+	return dir_names
 
 
 # A renamed plugin's config dir is named after its old name, see "previous_names" in plugin.json.
@@ -85,14 +149,6 @@ func _migrate_conf_dir(plugin: Plugin) -> void:
 				"Plugin %s: Failed to move %s to %s" % [plugin.plugin_name, old_dir, new_dir]
 			)
 		return
-
-
-func _runtime_load_plugins():
-	ConfLib.ensure_dir_exists(_conf_dir.path_join("plugins"))
-	var file_list = ConfLib.list_files_in_dir(_conf_dir.path_join("plugins"))
-	for file in file_list:
-		if not ProjectSettings.load_resource_pack(file):
-			push_error("Failed to load plugin %s" % file)
 
 
 func get_plugins():
@@ -166,23 +222,6 @@ func get_cache_dir(plugin_name: String):
 	)
 	ConfLib.ensure_dir_exists(cache_dir)
 	return cache_dir
-
-
-func list_plugins() -> Array:
-	var files: Array = []
-	var dir: DirAccess = DirAccess.open("res://plugins")
-	dir.list_dir_begin()
-
-	while true:
-		var file: String = dir.get_next()
-		if file == "":
-			break
-		elif not file.begins_with(".") and not files.has(file):
-			files.append(file)
-
-	dir.list_dir_end()
-
-	return files
 
 
 func get_plugin_path(plugin_name) -> String:
@@ -299,24 +338,30 @@ func _reinit() -> void:
 
 
 class Plugin:
+	enum Source { BUNDLED, INSTALLED, DEV }
+
 	var plugin_name: String
 	## Names the plugin had before, so configs stored under them keep working.
 	var previous_names: Array[String] = []
 	var plugin_description: String
 	var plugin_version: String
 	var min_api_version: String
+	## The plugin's dir, e.g. `res://plugins/spotify`.
+	var base_dir: String
+	## Bundled with DreamDeck, installed, or from a checkout in [constant PLUGINS_DIR].
+	var source: Source
 
 	var _icon_path: String
 	var _has_settings: bool = false
 	var _allowed_oses: Array = []
 
-	var _plugin_path: String
 	var _activated: bool = false
 	var _loader: PluginLoaderBase = null
 
-	func _init(dict: Dictionary, plugin_path: String):
+	func _init(dict: Dictionary, plugin_base_dir: String, plugin_source: Source):
 		deserialize(dict)
-		_plugin_path = plugin_path
+		base_dir = plugin_base_dir
+		source = plugin_source
 
 	func is_activated() -> bool:
 		return _activated
@@ -348,7 +393,7 @@ class Plugin:
 			return
 
 		if activated and not _loader:
-			_loader = load("res://plugins/%s/loader.gd" % _plugin_path).new()
+			_loader = load(base_dir.path_join("loader.gd")).new()
 			PluginCoordinator.add_child(_loader)
 			_loader.plugin_load()
 			GlobalSignals.activated_plugins_changed.emit()
@@ -371,7 +416,7 @@ class Plugin:
 			if ResourceLoader.exists(_icon_path):
 				icon_path = _icon_path
 			else:
-				icon_path = "res://plugins/%s/%s" % [_plugin_path, _icon_path]
+				icon_path = base_dir.path_join(_icon_path)
 		else:
 			icon_path = "res://resources/icons/dreamdeck.png"
 

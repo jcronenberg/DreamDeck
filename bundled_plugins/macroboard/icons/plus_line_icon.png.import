@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xrd5da3pj5cy"
-path="res://.godot/imported/plus_line_icon.png-7ea1bbee56f6f73ea7d94e02f7129081.ctex"
+path="res://.godot/imported/plus_line_icon.png-215b18729a6b06905d8baaa3eff7264c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://plugins/macroboard/icons/plus_line_icon.png"
-dest_files=["res://.godot/imported/plus_line_icon.png-7ea1bbee56f6f73ea7d94e02f7129081.ctex"]
+source_file="res://bundled_plugins/macroboard/icons/plus_line_icon.png"
+dest_files=["res://.godot/imported/plus_line_icon.png-215b18729a6b06905d8baaa3eff7264c.ctex"]
 
 [params]
 

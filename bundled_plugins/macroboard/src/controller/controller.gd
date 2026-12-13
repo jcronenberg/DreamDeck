@@ -5,7 +5,7 @@ const DEFAULT_FONT_COLOR = Color(1, 1, 1)
 const DEFAULT_BG_COLOR = Color(1, 1, 1, 0.11)
 const DEFAULT_PRESSED_COLOR = Color(1, 1, 1, 0.196)
 const THEME_TYPE_VARIATION = "MacroButton"
-const MACROBOARD_THEME = preload("res://plugins/macroboard/themes/theme.tres")
+const MACROBOARD_THEME = preload("res://bundled_plugins/macroboard/themes/theme.tres")
 
 
 func _init():

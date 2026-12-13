@@ -8,9 +8,7 @@ extends PluginControllerBase
 enum Corner { TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT }
 
 const PLUGIN_NAME: String = "Minimize"
-const QUICK_BAR_SCENE: PackedScene = preload(
-	"res://plugins/macroboard/src/macroboard/macroboard.tscn"
-)
+const QUICK_BAR_SCENE: PackedScene = preload(Macroboard.SCENE_PATH)
 const QUICK_BAR_ID: String = "minimize_quick_bar"
 
 var _overlay_window: MinimizeOverlayWindow = null
@@ -109,9 +107,9 @@ func _minimize() -> void:
 	add_child(_overlay_window)
 	_overlay_window.show()
 
-	var touch_controller: TouchController = _get_touch_controller()
+	var touch_controller: PluginControllerBase = _get_touch_controller()
 	if touch_controller:
-		touch_controller.register_window(_overlay_window)
+		touch_controller.call("register_window", _overlay_window)
 
 	set_process(true)
 
@@ -171,9 +169,9 @@ func _finish_restore() -> void:
 	detach_quick_bar()
 
 	if is_instance_valid(_overlay_window):
-		var touch_controller: TouchController = _get_touch_controller()
+		var touch_controller: PluginControllerBase = _get_touch_controller()
 		if touch_controller:
-			touch_controller.unregister_window(_overlay_window)
+			touch_controller.call("unregister_window", _overlay_window)
 		_overlay_window.queue_free()
 	_overlay_window = null
 
@@ -269,21 +267,22 @@ func get_overlay_position(overlay_size: Vector2i) -> Vector2i:
 
 
 func _set_touch_grabbed(grabbed: bool) -> void:
-	var touch_controller: TouchController = _get_touch_controller()
+	var touch_controller: PluginControllerBase = _get_touch_controller()
 	if not touch_controller:
 		return
 
 	if grabbed:
-		touch_controller.grab_device()
+		touch_controller.call("grab_device")
 	else:
-		touch_controller.ungrab_device()
+		touch_controller.call("ungrab_device")
 
 
-func _get_touch_controller() -> TouchController:
+# Untyped calls: Touch is a separate plugin, its classes only exist when it's installed.
+func _get_touch_controller() -> PluginControllerBase:
 	var touch_loader: PluginLoaderBase = PluginCoordinator.get_plugin_loader("Touch")
 	if not touch_loader:
 		return null
-	return touch_loader.get_controller("TouchController") as TouchController
+	return touch_loader.get_controller("TouchController")
 
 
 # Window.current_screen can reflect the OS's active/focused output rather than

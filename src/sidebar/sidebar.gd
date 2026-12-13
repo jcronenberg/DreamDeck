@@ -3,9 +3,7 @@ extends Panel
 
 enum SidebarPosition { LEFT, RIGHT, TOP, BOTTOM }
 
-const MACROBOARD_SCENE: PackedScene = preload(
-	"res://plugins/macroboard/src/macroboard/macroboard.tscn"
-)
+const MACROBOARD_SCENE: PackedScene = preload(Macroboard.SCENE_PATH)
 
 # Fixed conf id so the sidebar's board keeps its own config/layout,
 # separate from any Macroboard instances placed as regular panels.
