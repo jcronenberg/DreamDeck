@@ -291,10 +291,12 @@ func _check_staged(staging_dir: String, dir_name: String, expected_dir: String) 
 		return "Its pack doesn't contain exactly one plugin"
 	if not expected_dir.is_empty() and dir_name != expected_dir:
 		return "The archive contains the plugin %s instead of %s" % [dir_name, expected_dir]
+	if not InstalledPlugins.is_valid_dir_name(dir_name):
+		return "Its plugin dir %s may only contain a-z, 0-9 and _" % dir_name
 	var pack_path: String = staging_dir.path_join(InstalledPlugins.PACK_FILE)
-	var disallowed: String = InstalledPlugins.find_disallowed_pack_file(pack_path, dir_name)
-	if not disallowed.is_empty():
-		return "Its pack contains %s, which doesn't belong to the plugin" % disallowed
+	var problem: String = InstalledPlugins.check_pack(pack_path, dir_name)
+	if not problem.is_empty():
+		return problem
 
 	var plugin_json: Dictionary = InstalledPlugins.read_pack_plugin_json(pack_path, dir_name)
 	if typeof(plugin_json.get("plugin_name")) != TYPE_STRING:

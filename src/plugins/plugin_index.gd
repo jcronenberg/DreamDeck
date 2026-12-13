@@ -374,8 +374,7 @@ class Entry:
 	static func parse(entry_dir_name: String, data: Variant, entry_index_url: String) -> Entry:
 		if (
 			typeof(data) != TYPE_DICTIONARY
-			or not entry_dir_name.is_valid_filename()
-			or entry_dir_name.begins_with(".")
+			or not InstalledPlugins.is_valid_dir_name(entry_dir_name)
 			or typeof(data.get("name")) != TYPE_STRING
 			or typeof(data.get("versions")) != TYPE_ARRAY
 		):
