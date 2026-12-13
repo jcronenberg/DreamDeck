@@ -80,21 +80,25 @@ static func is_local_host(host: String) -> bool:
 		return ipv6 == "::1" or ipv6.substr(0, 2) in ["fc", "fd"] or ipv6.begins_with("fe80:")
 	host = host.get_slice(":", 0)
 	if host.is_valid_ip_address():
-		var octets: PackedStringArray = host.split(".")
-		var second: int = octets[1].to_int()
-		match octets[0].to_int():
-			10, 127:
-				return true
-			172:
-				return second >= 16 and second <= 31
-			192:
-				return second == 168
-			169:
-				return second == 254
-		return false
+		return _is_local_ipv4(host)
 	if host == "localhost" or "." not in host:
 		return true
 	return LOCAL_HOST_SUFFIXES.any(func(suffix: String) -> bool: return host.ends_with(suffix))
+
+
+static func _is_local_ipv4(address: String) -> bool:
+	var octets: PackedStringArray = address.split(".")
+	var second: int = octets[1].to_int()
+	match octets[0].to_int():
+		10, 127:
+			return true
+		172:
+			return second >= 16 and second <= 31
+		192:
+			return second == 168
+		169:
+			return second == 254
+	return false
 
 
 ## Fetches all indexes. Until they arrive, the cached copies are used.
