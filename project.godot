@@ -27,7 +27,7 @@ boot_splash/show_image=false
 boot_splash/stretch_mode=0
 boot_splash/use_filter=false
 config/icon="res://resources/icons/dreamdeck.png"
-config/windows_native_icon="res://resources/general/dreamdeck.ico"
+config/windows_native_icon="res://resources/icons/dreamdeck.ico"
 
 [autoload]
 
