@@ -1,5 +1,5 @@
 # DreamDeck
-DreamDeck is a versatile Macroboard software tailored for touchscreen devices, distinguishing itself from Stream Decks and similar software by leveraging the entire screen, offering more than just simple button displays.
+DreamDeck is a versatile Macroboard software tailored for touchscreen devices, distinguishing itself from Stream Decks and similar software by leveraging the entire screen, offering more than just simple button displays. Its features come from plugins, which can be installed from within DreamDeck.
 
 ![image](https://github.com/jcronenberg/DreamDeck/assets/54934253/996e89e4-4991-4f19-ad1f-5c928e267af9)
 
@@ -7,14 +7,6 @@ DreamDeck is a versatile Macroboard software tailored for touchscreen devices, d
 DreamDeck is in a prototype stage, so expect potential breaking changes. Use it at your own discretion.  
 While the basic functionality is implemented, there are significant features yet to be added before the software reaches the alpha stage.  
 Feedback and contributions are of course always welcome.
-
-### Current features
-* Local shell buttons
-* Plugins, installed from within DreamDeck:
-  * SSH buttons
-  * Spotify integration
-  * TeamSpeak integration
-  * Linux exclusive touch
 
 ## Installation
 ### Prebuilt packages
@@ -48,10 +40,6 @@ It is not recommended to edit the config files yourself.
 
 ## Plugins
 DreamDeck ships with the Macroboard plugin. All other plugins live in [DreamDeck-plugins](https://github.com/jcronenberg/DreamDeck-plugins) and are installed from the Browse tab of the plugins menu.
-
-### Linux exclusive touch
-Normally when using a touchscreen on linux, it automatically also moves the mouse. DreamDeck let's you circumvent this by grabbing the touch device via evdev and then interpreting the touch events.  
-This is only recommended for devices with more than 1 monitor connected.
 
 ## Development
 To work on the plugins, clone the plugins repo into `plugins/`, which DreamDeck ignores in git and leaves out of its builds:
