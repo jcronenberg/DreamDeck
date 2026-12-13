@@ -242,6 +242,74 @@ content_margin_right = 8.0
 content_margin_bottom = 8.0
 bg_color = Color(0.0705882, 0.0705882, 0.0705882, 1)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ptsel"]
+content_margin_left = 16.0
+content_margin_top = 6.0
+content_margin_right = 16.0
+content_margin_bottom = 6.0
+bg_color = Color(1, 1, 1, 0.109804)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+corner_detail = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pthov"]
+content_margin_left = 16.0
+content_margin_top = 6.0
+content_margin_right = 16.0
+content_margin_bottom = 6.0
+bg_color = Color(1, 1, 1, 0.0470588)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+corner_detail = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ptuns"]
+content_margin_left = 16.0
+content_margin_top = 6.0
+content_margin_right = 16.0
+content_margin_bottom = 6.0
+bg_color = Color(1, 1, 1, 0)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+corner_detail = 12
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_ptfoc"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tbnor"]
+content_margin_left = 12.0
+content_margin_right = 12.0
+bg_color = Color(1, 1, 1, 0.109804)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+corner_detail = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tbpre"]
+content_margin_left = 12.0
+content_margin_right = 12.0
+bg_color = Color(1, 1, 1, 0.196078)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+corner_detail = 12
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_tbdis"]
+content_margin_left = 12.0
+content_margin_right = 12.0
+bg_color = Color(1, 1, 1, 0.0470588)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+corner_detail = 12
+
 [resource]
 default_font = ExtResource("1_orbee")
 default_font_size = 20
@@ -304,6 +372,16 @@ OptionButton/styles/normal = SubResource("16")
 OptionButton/styles/pressed = SubResource("16")
 Panel/styles/panel = SubResource("22")
 PopupPanel/styles/panel = SubResource("31")
+PopupTabContainer/base_type = &"TabContainer"
+PopupTabContainer/colors/font_hovered_color = Color(1, 1, 1, 0.8)
+PopupTabContainer/colors/font_selected_color = Color(1, 1, 1, 1)
+PopupTabContainer/colors/font_unselected_color = Color(1, 1, 1, 0.6)
+PopupTabContainer/constants/tab_separation = 6
+PopupTabContainer/styles/tab_disabled = SubResource("StyleBoxFlat_ptuns")
+PopupTabContainer/styles/tab_focus = SubResource("StyleBoxEmpty_ptfoc")
+PopupTabContainer/styles/tab_hovered = SubResource("StyleBoxFlat_pthov")
+PopupTabContainer/styles/tab_selected = SubResource("StyleBoxFlat_ptsel")
+PopupTabContainer/styles/tab_unselected = SubResource("StyleBoxFlat_ptuns")
 RichTextLabel/fonts/bold_font = ExtResource("1_dkosj")
 RichTextLabel/fonts/bold_italics_font = ExtResource("2_u3lia")
 RichTextLabel/fonts/italics_font = ExtResource("3_si0jc")
@@ -315,6 +393,12 @@ SimpleSelectionItemList/constants/v_separation = 4
 SimpleSelectionItemList/styles/focus = SubResource("StyleBoxEmpty_815kh")
 SolidPanel/base_type = &"Panel"
 SolidPanel/styles/panel = SubResource("30")
+TabBarButton/base_type = &"Button"
+TabBarButton/styles/disabled = SubResource("StyleBoxFlat_tbdis")
+TabBarButton/styles/focus = SubResource("6")
+TabBarButton/styles/hover = SubResource("StyleBoxFlat_tbnor")
+TabBarButton/styles/normal = SubResource("StyleBoxFlat_tbnor")
+TabBarButton/styles/pressed = SubResource("StyleBoxFlat_tbpre")
 TabContainer/styles/panel = SubResource("StyleBoxEmpty_s8cd6")
 TooltipPanel/styles/panel = SubResource("StyleBoxFlat_1mjdo")
 VSplitContainer/constants/autohide = 0

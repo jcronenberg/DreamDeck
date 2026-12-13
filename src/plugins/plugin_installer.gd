@@ -1,0 +1,334 @@
+class_name PluginInstaller
+extends Node
+## Installs, updates and removes plugins in [method PluginCoordinator.get_installs_dir].
+##
+## A plugin that isn't loaded is installed and loaded right away. Packs and native libraries can't
+## be unloaded, so updating or removing a loaded plugin is staged and applied at the next start by
+## [method InstalledPlugins.apply_pending].
+
+## Emitted when an install, update or removal of [param dir_name] started or ended.
+signal changed(dir_name: String)
+
+# In the installs dir, starting with "." so they aren't taken for plugins.
+const DOWNLOAD_DIR: String = ".download"
+const STAGING_DIR: String = ".staging"
+const DOWNLOAD_CHUNK_SIZE: int = 1 << 19
+# For the whole download, so a stalled one ends.
+const DOWNLOAD_TIMEOUT: float = 600.0
+# For builds whose size the index doesn't state.
+const MAX_DOWNLOAD_SIZE: int = 256 << 20
+
+## The plugin dir of the last [method install_file] that got far enough to know it.
+var last_installed_dir: String = ""
+
+# Running downloads and their expected sizes by plugin dir name.
+var _downloads: Dictionary[String, HTTPRequest] = {}
+var _download_sizes: Dictionary[String, int] = {}
+# The error of the last failed install, update or removal by plugin dir name.
+var _errors: Dictionary[String, String] = {}
+
+
+func _ready() -> void:
+	for leftover in [DOWNLOAD_DIR, STAGING_DIR]:
+		var path: String = _get_installs_dir().path_join(leftover)
+		if DirAccess.dir_exists_absolute(path):
+			InstalledPlugins.remove_recursive(path)
+
+
+## Downloads and installs the newest release of [param entry] this DreamDeck can use. Returns an
+## error message, empty on success.
+func install(entry: PluginIndex.Entry) -> String:
+	var release: PluginIndex.Release = entry.get_installable()
+	if not release:
+		return _fail(entry.dir_name, entry.get_unavailable_reason())
+	if is_downloading(entry.dir_name):
+		return "%s is already being downloaded" % entry.plugin_name
+	_errors.erase(entry.dir_name)
+
+	var asset: Dictionary = release.find_asset()
+	var download_dir: String = _get_installs_dir().path_join(DOWNLOAD_DIR)
+	ConfLib.ensure_dir_exists(download_dir)
+	var zip_path: String = download_dir.path_join(entry.dir_name + ".zip")
+
+	var size: int = int(asset.get("size", 0))
+	var http: HTTPRequest = HTTPRequest.new()
+	http.download_file = zip_path
+	http.download_chunk_size = DOWNLOAD_CHUNK_SIZE
+	http.timeout = DOWNLOAD_TIMEOUT
+	# The size limit only applies to the compressed body.
+	http.accept_gzip = false
+	http.body_size_limit = size if size > 0 else MAX_DOWNLOAD_SIZE
+	add_child(http)
+	_downloads[entry.dir_name] = http
+	_download_sizes[entry.dir_name] = size
+	changed.emit(entry.dir_name)
+
+	var error: String = ""
+	var err: Error = http.request(asset["url"])
+	if err != OK:
+		error = "Couldn't start the download (%s)" % error_string(err)
+	else:
+		var response: Array = await http.request_completed
+		error = _check_download(response[0], response[1], zip_path, asset["sha256"])
+
+	_downloads.erase(entry.dir_name)
+	_download_sizes.erase(entry.dir_name)
+	http.queue_free()
+
+	if error.is_empty():
+		error = install_file(zip_path, entry.dir_name, entry.index_url)
+	if FileAccess.file_exists(zip_path):
+		DirAccess.remove_absolute(zip_path)
+	return _fail(entry.dir_name, error)
+
+
+## Installs the plugin archive at [param zip_path], as built by the plugins repo. If
+## [param expected_dir] is set, the archive has to contain that plugin. [param source] is the URL
+## of the index it came from, updates are only offered from there. Returns an error message, empty
+## on success.
+func install_file(zip_path: String, expected_dir: String = "", source: String = "") -> String:
+	last_installed_dir = ""
+	var staging_dir: String = _get_installs_dir().path_join(STAGING_DIR)
+	if DirAccess.dir_exists_absolute(staging_dir):
+		InstalledPlugins.remove_recursive(staging_dir)
+
+	var info: Dictionary = {}
+	var error: String = _unpack(zip_path, staging_dir, info)
+	var dir_name: String = ""
+	if error.is_empty():
+		dir_name = InstalledPlugins.get_pack_dir_name(
+			staging_dir.path_join(InstalledPlugins.PACK_FILE)
+		)
+		error = _check_staged(staging_dir, dir_name, expected_dir)
+	if error.is_empty():
+		last_installed_dir = dir_name
+		info["source"] = source
+		var file: FileAccess = FileAccess.open(
+			staging_dir.path_join(InstalledPlugins.INSTALL_INFO_FILE), FileAccess.WRITE
+		)
+		if not file or not file.store_string(JSON.stringify(info, "  ")):
+			error = "Couldn't write %s" % InstalledPlugins.INSTALL_INFO_FILE
+	if error.is_empty():
+		error = _move_into_place(staging_dir, dir_name)
+
+	if DirAccess.dir_exists_absolute(staging_dir):
+		InstalledPlugins.remove_recursive(staging_dir)
+	if not last_installed_dir.is_empty():
+		_errors.erase(dir_name)
+		changed.emit(dir_name)
+	return error
+
+
+## Removes the installed plugin [param dir_name], at the next start if it's loaded. Returns an
+## error message, empty on success.
+func remove(dir_name: String) -> String:
+	_errors.erase(dir_name)
+	var installs_dir: String = _get_installs_dir()
+	var error: String = ""
+	if PluginCoordinator.is_install_mounted(dir_name):
+		if InstalledPlugins.stage_removal(installs_dir, dir_name) != OK:
+			error = "Couldn't stage the removal"
+	elif InstalledPlugins.clear_pending(installs_dir, dir_name) != OK:
+		error = "Couldn't discard the staged update"
+	elif InstalledPlugins.remove_recursive(installs_dir.path_join(dir_name)) != OK:
+		error = "Couldn't remove the plugin"
+	changed.emit(dir_name)
+	return _fail(dir_name, error)
+
+
+## Discards the update or removal staged for [param dir_name].
+func cancel_pending(dir_name: String) -> void:
+	_errors.erase(dir_name)
+	if InstalledPlugins.clear_pending(_get_installs_dir(), dir_name) != OK:
+		_fail(dir_name, "Couldn't discard the staged change")
+	changed.emit(dir_name)
+
+
+func get_pending(dir_name: String) -> InstalledPlugins.Pending:
+	return InstalledPlugins.get_pending(_get_installs_dir(), dir_name)
+
+
+## The version staged as an update of [param dir_name], empty if there's none.
+func get_pending_version(dir_name: String) -> String:
+	var info: Dictionary = InstalledPlugins.read_install_info(
+		_get_installs_dir().path_join(InstalledPlugins.PENDING_DIR).path_join(dir_name)
+	)
+	return str(info.get("version", ""))
+
+
+## Whether [param dir_name] is installed in the config dir.
+func is_installed(dir_name: String) -> bool:
+	return DirAccess.dir_exists_absolute(_get_installs_dir().path_join(dir_name))
+
+
+## The contents of the install.json of [param dir_name], empty if it isn't installed.
+func get_install_info(dir_name: String) -> Dictionary:
+	return InstalledPlugins.read_install_info(_get_installs_dir().path_join(dir_name))
+
+
+func is_downloading(dir_name: String) -> bool:
+	return _downloads.has(dir_name)
+
+
+## The download progress of [param dir_name] from 0 to 1, or -1 if it's unknown.
+func get_progress(dir_name: String) -> float:
+	if not _downloads.has(dir_name):
+		return -1.0
+	var size: int = _downloads[dir_name].get_body_size()
+	if size <= 0:
+		size = _download_sizes[dir_name]
+	if size <= 0:
+		return -1.0
+	return clampf(float(_downloads[dir_name].get_downloaded_bytes()) / size, 0.0, 1.0)
+
+
+## The error of the last failed install, update or removal of [param dir_name], empty if there's
+## none.
+func get_error(dir_name: String) -> String:
+	return _errors.get(dir_name, "")
+
+
+func _fail(dir_name: String, error: String) -> String:
+	if not error.is_empty():
+		_errors[dir_name] = error
+		push_warning("Plugin %s: %s" % [dir_name, error])
+		changed.emit(dir_name)
+	return error
+
+
+func _check_download(result: int, response_code: int, zip_path: String, sha256: String) -> String:
+	if result in [HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_CANT_RESOLVE]:
+		return "Couldn't reach the server"
+	if result == HTTPRequest.RESULT_TIMEOUT:
+		return "The download timed out"
+	if result == HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
+		return "The download is larger than the index says"
+	if result != HTTPRequest.RESULT_SUCCESS:
+		return "The download failed (error %d)" % result
+	if response_code != HTTPClient.RESPONSE_OK:
+		return "The download failed, the server answered %d" % response_code
+	if FileAccess.get_sha256(zip_path) != sha256.to_lower():
+		return "The download is damaged, its checksum doesn't match"
+	return ""
+
+
+# Unpacks the archive at zip_path into staging_dir and fills info with its install.json.
+func _unpack(zip_path: String, staging_dir: String, info: Dictionary) -> String:
+	var zip: ZIPReader = ZIPReader.new()
+	if zip.open(zip_path) != OK:
+		return "Not a plugin archive"
+
+	var files: PackedStringArray = zip.get_files()
+	var error: String = ""
+	for file in files:
+		if not file.ends_with("/") and not _is_archive_file_allowed(file):
+			error = "Not a plugin archive, it contains %s" % file
+			break
+	for required in [InstalledPlugins.PACK_FILE, InstalledPlugins.INSTALL_INFO_FILE]:
+		if error.is_empty() and required not in files:
+			error = "Not a plugin archive, %s is missing" % required
+
+	if error.is_empty():
+		var parsed: Variant = JSON.parse_string(
+			zip.read_file(InstalledPlugins.INSTALL_INFO_FILE).get_string_from_utf8()
+		)
+		if typeof(parsed) != TYPE_DICTIONARY:
+			error = "Not a plugin archive, %s is invalid" % InstalledPlugins.INSTALL_INFO_FILE
+		else:
+			info.merge(parsed)
+			error = _check_install_info(info)
+
+	if error.is_empty():
+		error = _extract(zip, staging_dir)
+	zip.close()
+	return error
+
+
+func _extract(zip: ZIPReader, target_dir: String) -> String:
+	for file in zip.get_files():
+		if file.ends_with("/"):
+			continue
+		var path: String = target_dir.path_join(file)
+		ConfLib.ensure_dir_exists(path.get_base_dir())
+		var out: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+		if not out or not out.store_buffer(zip.read_file(file)):
+			return "Couldn't unpack %s" % file
+	return ""
+
+
+# An archive holds the pack, install.json and the native libraries directly in lib/.
+func _is_archive_file_allowed(file: String) -> bool:
+	if file in [InstalledPlugins.PACK_FILE, InstalledPlugins.INSTALL_INFO_FILE]:
+		return true
+	var parts: PackedStringArray = file.split("/")
+	return (
+		parts.size() == 2
+		and parts[0] == InstalledPlugins.LIB_DIR
+		and parts[1].is_valid_filename()
+		and not parts[1].begins_with(".")
+	)
+
+
+func _check_install_info(info: Dictionary) -> String:
+	var platform: String = str(info.get("platform", ""))
+	if platform not in ["any", PluginIndex.get_platform()]:
+		return "It was built for %s, this is %s" % [platform, PluginIndex.get_platform()]
+	var godot_version: String = str(info.get("godot_version", ""))
+	if not InstalledPlugins.is_godot_version_compatible(godot_version):
+		var engine: Dictionary = Engine.get_version_info()
+		return (
+			"It was built for Godot %s, this is Godot %d.%d"
+			% [godot_version, engine["major"], engine["minor"]]
+		)
+	var min_api_version: String = str(info.get("min_api_version", ""))
+	if not PluginCoordinator.is_api_compatible(min_api_version):
+		return "It needs DreamDeck %s or newer" % min_api_version
+	return ""
+
+
+func _check_staged(staging_dir: String, dir_name: String, expected_dir: String) -> String:
+	if dir_name.is_empty():
+		return "Its pack doesn't contain exactly one plugin"
+	if not expected_dir.is_empty() and dir_name != expected_dir:
+		return "The archive contains the plugin %s instead of %s" % [dir_name, expected_dir]
+	var pack_path: String = staging_dir.path_join(InstalledPlugins.PACK_FILE)
+	var disallowed: String = InstalledPlugins.find_disallowed_pack_file(pack_path, dir_name)
+	if not disallowed.is_empty():
+		return "Its pack contains %s, which doesn't belong to the plugin" % disallowed
+
+	var plugin_json: Dictionary = InstalledPlugins.read_pack_plugin_json(pack_path, dir_name)
+	if typeof(plugin_json.get("plugin_name")) != TYPE_STRING:
+		return "Its pack has no valid plugin.json"
+	var names: Array[String] = [plugin_json["plugin_name"]]
+	if typeof(plugin_json.get("previous_names")) == TYPE_ARRAY:
+		for previous_name in plugin_json["previous_names"]:
+			names.append(str(previous_name))
+	var conflict: PluginCoordinator.Plugin = PluginCoordinator.find_name_conflict(dir_name, names)
+	if conflict:
+		return "It has the same name as %s, which is already present" % conflict.plugin_name
+	return ""
+
+
+# A loaded plugin gets staged as an update, any other one is installed and loaded right away.
+func _move_into_place(staging_dir: String, dir_name: String) -> String:
+	var installs_dir: String = _get_installs_dir()
+	if PluginCoordinator.is_install_mounted(dir_name):
+		if InstalledPlugins.stage_update(installs_dir, staging_dir, dir_name) != OK:
+			return "Couldn't stage the update"
+		return ""
+
+	if InstalledPlugins.clear_pending(installs_dir, dir_name) != OK:
+		return "Couldn't discard the previously staged change"
+	var target: String = installs_dir.path_join(dir_name)
+	if DirAccess.dir_exists_absolute(target) and InstalledPlugins.remove_recursive(target) != OK:
+		return "Couldn't remove the old version"
+	if DirAccess.rename_absolute(staging_dir, target) != OK:
+		return "Couldn't move the plugin into place"
+	var problem: String = PluginCoordinator.add_installed_plugin(dir_name)
+	if not problem.is_empty():
+		return "It was installed, but not loaded: %s" % problem
+	return ""
+
+
+func _get_installs_dir() -> String:
+	return PluginCoordinator.get_installs_dir()

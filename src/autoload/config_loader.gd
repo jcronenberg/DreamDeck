@@ -40,6 +40,16 @@ func _ready():
 		false,
 		"Opens the on-screen keyboard when a text field is selected and closes it afterwards"
 	)
+	config.add_string_list(
+		"Additional plugin indexes",
+		"plugin_index_urls",
+		[],
+		(
+			"URLs of plugin indexes offered in the plugin browser besides the official one. "
+			+ "[b]Plugins from these run with full access to your system, "
+			+ "only add ones you trust.[/b]"
+		)
+	)
 
 	load_config()
 

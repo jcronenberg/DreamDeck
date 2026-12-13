@@ -1,6 +1,8 @@
 extends Node
 
 signal panels_changed
+## Emitted when plugins were added, e.g. after installing one.
+signal plugins_changed
 
 const DREAMDECK_VERSION := "0.1.0"
 const FILENAME := "plugins.json"
@@ -20,6 +22,10 @@ var layout: Layout:
 		layout = value
 		panels_changed.emit()
 
+## The plugins offered for installing.
+var plugin_index: PluginIndex = PluginIndex.new()
+var plugin_installer: PluginInstaller = PluginInstaller.new()
+
 var _conf_dir: String = ArgumentParser.get_conf_dir()
 var _conf_path: String  # Path for plugins.json
 var _plugins: Array[Plugin] = []
@@ -32,8 +38,8 @@ var _builtin_loader: BuiltinLoader
 var _scenes: Dictionary  # The already loaded scenes
 # Dir names of the installed plugins whose packs are mounted. Packs can't be unmounted.
 var _mounted_installs: Array[String] = []
-# Dir names of the installed plugins that weren't mounted, so they're only tried once.
-var _skipped_installs: Array[String] = []
+# Why installed plugins weren't mounted, by dir name, so they're only tried once.
+var _skipped_installs: Dictionary[String, String] = {}
 
 
 func _ready():
@@ -45,6 +51,8 @@ func _ready():
 
 	ConfLib.ensure_dir_exists(get_installs_dir())
 	InstalledPlugins.apply_pending(get_installs_dir())
+	add_child(plugin_index)
+	add_child(plugin_installer)
 
 	discover_plugins()
 	load_activated_plugins()
@@ -71,23 +79,119 @@ func get_installs_dir() -> String:
 	return _conf_dir.path_join("plugins")
 
 
+## Whether the pack of the installed plugin [param dir_name] is loaded.
+func is_install_mounted(dir_name: String) -> bool:
+	return dir_name in _mounted_installs
+
+
+## Loads the plugin just installed into [param dir_name] and adds it to the plugins. Returns why
+## it couldn't be loaded, empty on success.
+func add_installed_plugin(dir_name: String) -> String:
+	_skipped_installs.erase(dir_name)
+	discover_plugins()
+	plugins_changed.emit()
+	return get_install_problem(dir_name)
+
+
+## Why the installed plugin [param dir_name] wasn't loaded, empty if it was or isn't installed.
+func get_install_problem(dir_name: String) -> String:
+	return _skipped_installs.get(dir_name, "")
+
+
+## The installed plugins that weren't loaded, other than those replaced by a checkout.
+func get_unloaded_installs() -> Array[String]:
+	var dir_names: Array[String] = []
+	for dir_name in _skipped_installs:
+		# Removing one that isn't loaded deletes it right away.
+		if (
+			not find_plugin_by_dir(dir_name)
+			and DirAccess.dir_exists_absolute(get_installs_dir().path_join(dir_name))
+		):
+			dir_names.append(dir_name)
+	return dir_names
+
+
+## The plugin in [constant PLUGINS_DIR] named [param dir_name], installed or from a checkout. Null
+## if there's none.
+func find_plugin_by_dir(dir_name: String) -> Plugin:
+	for plugin in _plugins:
+		if plugin.base_dir == PLUGINS_DIR.path_join(dir_name):
+			return plugin
+	return null
+
+
+## A plugin other than [param dir_name] that has one of [param names] as its name or a previous
+## name. Null if there's none.
+func find_name_conflict(dir_name: String, names: Array[String]) -> Plugin:
+	for plugin in _plugins:
+		if plugin.base_dir == PLUGINS_DIR.path_join(dir_name):
+			continue
+		for plugin_name in [plugin.plugin_name] + plugin.previous_names:
+			if plugin_name in names:
+				return plugin
+	return null
+
+
+## Restarts DreamDeck with the same arguments, e.g. to apply staged plugin updates.
+func restart() -> void:
+	OS.set_restart_on_exit(true, _get_restart_arguments())
+	get_tree().quit()
+
+
+## Whether [param min_api_version] is satisfied by [constant DREAMDECK_VERSION]: same major and
+## at least the same minor version. An empty version is always satisfied.
+static func is_api_compatible(min_api_version: String) -> bool:
+	if min_api_version.is_empty():
+		return true
+
+	var dd_version: PackedStringArray = DREAMDECK_VERSION.split(".")
+	var plugin_min: PackedStringArray = min_api_version.split(".")
+	if dd_version.size() < 2 or plugin_min.size() < 2:
+		return false
+
+	if int(dd_version[0]) != int(plugin_min[0]):
+		return false
+	return int(dd_version[1]) >= int(plugin_min[1])
+
+
+# OS.get_cmdline_args() lacks the arguments Godot handles itself, like --main-pack.
+static func _get_restart_arguments() -> PackedStringArray:
+	var file: FileAccess = (
+		FileAccess.open("/proc/self/cmdline", FileAccess.READ) if OS.get_name() == "Linux" else null
+	)
+	if file:
+		var data: PackedByteArray = file.get_buffer(1 << 20)
+		var arguments: PackedStringArray = []
+		var start: int = 0
+		for i in data.size():
+			if data[i] == 0:
+				arguments.append(data.slice(start, i).get_string_from_utf8())
+				start = i + 1
+		# The first one is the executable.
+		return arguments.slice(1)
+
+	var arguments: PackedStringArray = OS.get_cmdline_args()
+	if not OS.get_cmdline_user_args().is_empty():
+		arguments.append("--")
+		arguments.append_array(OS.get_cmdline_user_args())
+	return arguments
+
+
 func _mount_installed_plugins() -> void:
 	for dir_name in InstalledPlugins.list(get_installs_dir()):
-		if dir_name in _mounted_installs or dir_name in _skipped_installs:
+		if dir_name in _mounted_installs or _skipped_installs.has(dir_name):
 			continue
 		# A checkout of the plugins repo takes precedence, so the code being worked on is used.
-		if FileAccess.file_exists(PLUGINS_DIR.path_join(dir_name).path_join("plugin.json")):
-			push_warning(
-				(
-					"Plugin %s: Using %s instead of the installed version"
-					% [dir_name, PLUGINS_DIR.path_join(dir_name)]
-				)
-			)
-			_skipped_installs.append(dir_name)
-		elif InstalledPlugins.mount(get_installs_dir().path_join(dir_name)):
+		var problem: String = (
+			"The checkout in %s is used instead" % PLUGINS_DIR.path_join(dir_name)
+			if FileAccess.file_exists(PLUGINS_DIR.path_join(dir_name).path_join("plugin.json"))
+			else InstalledPlugins.mount(get_installs_dir().path_join(dir_name))
+		)
+		if problem.is_empty():
 			_mounted_installs.append(dir_name)
 		else:
-			_skipped_installs.append(dir_name)
+			_skipped_installs[dir_name] = problem
+			push_warning("Plugin %s: Not loading the installed version: %s" % [dir_name, problem])
 
 
 func _add_plugin(base_dir: String, source: Plugin.Source) -> void:
@@ -367,17 +471,7 @@ class Plugin:
 		return _activated
 
 	func is_api_compatible() -> bool:
-		if min_api_version.is_empty():
-			return true
-
-		var dd_version: PackedStringArray = PluginCoordinator.DREAMDECK_VERSION.split(".")
-		var plugin_min: PackedStringArray = min_api_version.split(".")
-		if dd_version.size() < 2 or plugin_min.size() < 2:
-			return false
-
-		if int(dd_version[0]) != int(plugin_min[0]):
-			return false
-		return int(dd_version[1]) >= int(plugin_min[1])
+		return PluginCoordinator.is_api_compatible(min_api_version)
 
 	func set_activated(activated: bool):
 		if not is_os_allowed():

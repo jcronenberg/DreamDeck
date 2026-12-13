@@ -175,6 +175,18 @@ func add_string_array(
 	_config.append(StringArrayObject.new(label, key, default_value, string_array, description))
 
 
+## Adds a list of strings, edited one per line.[br]
+## [param label]: User facing name of this object when editing[br]
+## [param key]: Key string for the object (Will be what it is saved as on disk and also what you
+## get when running [method get_as_dict])[br]
+## [param default_value]: Default value[br]
+## [param description](Optional): Description for what this config object does
+func add_string_list(
+	label: String, key: String, default_value: Array[String], description: String = ""
+) -> void:
+	_config.append(StringListObject.new(label, key, default_value, description))
+
+
 ## Adds a color object.[br]
 ## Note that color is stored and gets loaded with the rgba32 format.
 ## Use [method Color.hex] to convert back to a [Color].[br]
@@ -470,6 +482,29 @@ class StringArrayObject:
 		return {_key: _value}
 
 
+class StringListObject:
+	extends ConfigObject
+	var _value: Array[String] = []
+
+	func _init(label: String, key: String, value: Array[String], description: String = ""):
+		super(label, key, description)
+		_value = value.duplicate()
+
+	func get_value() -> Array[String]:
+		return _value.duplicate()
+
+	# Loaded from JSON as an untyped Array.
+	func set_value(value: Variant) -> void:
+		if typeof(value) != TYPE_ARRAY:
+			return
+		_value.clear()
+		for item in value:
+			_value.append(str(item))
+
+	func serialize() -> Dictionary:
+		return {_key: _value.duplicate()}
+
+
 class ColorObject:
 	extends ConfigObject
 	var _value: Color
@@ -567,6 +602,8 @@ class ConfigEditor:
 				_object_editors.append(DictEditor.new(object))
 			elif object is StringArrayObject:
 				_object_editors.append(StringArrayEditor.new(object))
+			elif object is StringListObject:
+				_object_editors.append(StringListEditor.new(object))
 			elif object is ColorObject:
 				_object_editors.append(ColorEditor.new(object))
 
@@ -953,6 +990,33 @@ class StringArrayEditor:
 	func _on_value_editor_item_selected(index: int) -> void:
 		if not _default_button_disabled:
 			_default_button.visible = _value_editor.get_item_text(index) != _default_value
+
+
+class StringListEditor:
+	extends VariantEditor
+	var _value_editor: TextEdit
+
+	func _init(object: StringListObject):
+		super(object)
+
+		_value_editor = TextEdit.new()
+		_value_editor.placeholder_text = "One per line"
+		_value_editor.scroll_fit_content_height = true
+		_value_editor.custom_minimum_size = Vector2(0, 80)
+		_value_editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_value_editor.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_child(_value_editor)
+		set_value(object.get_value())
+
+	func set_value(value: Array):
+		_value_editor.text = "\n".join(value.map(func(item: Variant) -> String: return str(item)))
+
+	func get_value() -> Array[String]:
+		var values: Array[String] = []
+		for line in _value_editor.text.split("\n"):
+			if not line.strip_edges().is_empty():
+				values.append(line.strip_edges())
+		return values
 
 
 class ColorEditor:

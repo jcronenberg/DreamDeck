@@ -74,7 +74,10 @@ func _on_settings_confirmed() -> bool:
 
 func _on_plugins_button_pressed() -> void:
 	var plugins_popup: PluginsPopup = PLUGINS_POPUP_SCENE.instantiate()
-	PopupManager.init_popup([plugins_popup])
+	plugins_popup.name = "Installed"
+	var plugin_browser: PluginBrowser = PluginBrowser.new()
+	plugin_browser.name = "Browse"
+	PopupManager.init_popup([plugins_popup, plugin_browser])
 	PopupManager.set_title("Plugins")
 
 

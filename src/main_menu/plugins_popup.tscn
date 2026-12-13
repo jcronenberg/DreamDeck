@@ -20,19 +20,32 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 20
 
-[node name="PluginSelectorScroll" type="ScrollContainer" parent="HBox" unique_id=1343398574]
-custom_minimum_size = Vector2(200, 0)
+[node name="Sidebar" type="VBoxContainer" parent="HBox" unique_id=1872345901]
+custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
+theme_override_constants/separation = 10
 
-[node name="PluginSelectorList" type="ItemList" parent="HBox/PluginSelectorScroll" unique_id=1744846483]
+[node name="SearchEdit" type="LineEdit" parent="HBox/Sidebar" unique_id=905514236]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+placeholder_text = "Search"
+clear_button_enabled = true
+
+[node name="PluginSelectorScroll" type="ScrollContainer" parent="HBox/Sidebar" unique_id=1343398574]
+custom_minimum_size = Vector2(250, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="PluginSelectorList" type="ItemList" parent="HBox/Sidebar/PluginSelectorScroll" unique_id=1744846483]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(250, 0)
 layout_mode = 2
 size_flags_vertical = 3
 theme_type_variation = &"SimpleSelectionItemList"
 auto_height = true
 
 [node name="PluginPanelMargin" type="MarginContainer" parent="HBox" unique_id=93648075]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/margin_top = 20
@@ -105,5 +118,6 @@ layout_mode = 2
 size_flags_horizontal = 4
 text = "Settings"
 
-[connection signal="item_selected" from="HBox/PluginSelectorScroll/PluginSelectorList" to="." method="_on_plugin_selector_list_item_selected"]
+[connection signal="item_selected" from="HBox/Sidebar/PluginSelectorScroll/PluginSelectorList" to="." method="_on_plugin_selector_list_item_selected"]
+[connection signal="text_changed" from="HBox/Sidebar/SearchEdit" to="." method="_on_search_edit_text_changed"]
 [connection signal="pressed" from="HBox/PluginPanelMargin/PluginPanelScroll/PluginPanelHBox/SettingsButton" to="." method="_on_settings_button_pressed"]
