@@ -19,6 +19,8 @@ extends Resource
 signal config_changed
 
 const RESTORE_DEFAULT_ICON = preload("res://resources/icons/restore_default.png")
+const SHOW_SECRET_ICON = preload("res://resources/icons/eye.svg")
+const HIDE_SECRET_ICON = preload("res://resources/icons/eye_crossed.svg")
 
 var _path: String:
 	set = set_config_path
@@ -170,11 +172,17 @@ func add_float_slider(
 ## [param key]: Key string for the object (Will be what it is saved as on disk and also what you
 ## get when running [method get_as_dict])[br]
 ## [param default_value]: Default value[br]
-## [param description](Optional): Description for what this config object does
+## [param description](Optional): Description for what this config object does[br]
+## [param secret](Optional): Hides the value in the editor until the user chooses to show it,
+## e.g. for passwords
 func add_string(
-	label: String, key: String, default_value: String, description: String = ""
+	label: String,
+	key: String,
+	default_value: String,
+	description: String = "",
+	secret: bool = false
 ) -> void:
-	_config.append(StringObject.new(label, key, default_value, description))
+	_config.append(StringObject.new(label, key, default_value, description, secret))
 
 
 ## Adds a dictionary object.[br]
@@ -439,13 +447,21 @@ class FloatSliderObject:
 
 class StringObject:
 	extends ConfigObject
+	var secret: bool
 	var _value: String:
 		set = set_value,
 		get = get_value
 
-	func _init(label: String, key: String, value: String, description: String = ""):
+	func _init(
+		label: String,
+		key: String,
+		value: String,
+		description: String = "",
+		init_secret: bool = false
+	):
 		super(label, key, description)
 		_value = value
+		secret = init_secret
 
 	func get_value() -> String:
 		return _value
@@ -933,7 +949,10 @@ class SliderEditor:
 
 class StringEditor:
 	extends VariantEditor
+	## Extra width left of a secret's show/hide icon that still toggles it, for touch.
+	const SECRET_ICON_TOUCH_PADDING: float = 8.0
 	var _value_editor: LineEdit
+	var _secret_icon_pressed: bool = false
 
 	func _init(object: StringObject):
 		super(object)
@@ -941,6 +960,10 @@ class StringEditor:
 		_value_editor = LineEdit.new()
 		_value_editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_value_editor.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_value_editor.secret = object.secret
+		if object.secret:
+			_value_editor.right_icon = SHOW_SECRET_ICON
+			_value_editor.gui_input.connect(_on_value_editor_gui_input)
 		add_child(_value_editor)
 		set_value(object.get_value())
 
@@ -949,6 +972,26 @@ class StringEditor:
 
 	func get_value() -> String:
 		return _value_editor.text
+
+	# LineEdit's right icon isn't clickable, but this signal comes before LineEdit handles a click.
+	func _on_value_editor_gui_input(event: InputEvent) -> void:
+		var click: InputEventMouseButton = event as InputEventMouseButton
+		if click == null or click.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if not click.pressed:
+			# Only the release of a press on the icon, so LineEdit still ends its own drags.
+			if _secret_icon_pressed:
+				_secret_icon_pressed = false
+				_value_editor.accept_event()
+			return
+		var margin: float = _value_editor.get_theme_stylebox("normal").get_margin(SIDE_RIGHT)
+		var icon_start: float = _value_editor.size.x - _value_editor.right_icon.get_width() - margin
+		if click.position.x < icon_start - SECRET_ICON_TOUCH_PADDING:
+			return
+		_secret_icon_pressed = true
+		_value_editor.accept_event()
+		_value_editor.secret = not _value_editor.secret
+		_value_editor.right_icon = SHOW_SECRET_ICON if _value_editor.secret else HIDE_SECRET_ICON
 
 
 class DictEditor:
