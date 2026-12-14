@@ -26,7 +26,8 @@ func _init() -> void:
 
 		new_conf_dir = new_conf_dir.path_join("dreamdeck")
 
-	_conf_dir = new_conf_dir
+	if new_conf_dir != "":
+		_conf_dir = new_conf_dir
 
 
 func _parse_arguments() -> Dictionary:

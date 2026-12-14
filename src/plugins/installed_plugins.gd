@@ -45,6 +45,8 @@ static func list(installs_dir: String) -> Array[String]:
 
 ## Applies the updates and removals staged in [param installs_dir]. Must run before any installed
 ## plugin is mounted.
+# Possible issue on Windows: Godot starts the restarted instance before the old one unloads its
+# GDExtension DLLs, so removing an old version's lib/ can fail after its other files are gone.
 static func apply_pending(installs_dir: String) -> void:
 	var pending_dir: String = installs_dir.path_join(PENDING_DIR)
 	if not DirAccess.dir_exists_absolute(pending_dir):
