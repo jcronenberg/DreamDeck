@@ -7,9 +7,17 @@ env:
   GODOT_VERSION: 4.7
 
 jobs:
-  linux-build:
-    name: Linux build
+  build:
+    name: ${{ matrix.name }} build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            target: linux
+          - name: Windows
+            target: windows
     container:
       image: docker://barichello/godot-ci:4.7
     steps:
@@ -22,9 +30,9 @@ jobs:
           mkdir -v -p ~/.local/share/godot/export_templates
           mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           apt update -y && apt install make -y
-      - name: Linux export
+      - name: ${{ matrix.name }} export
         run: |
-          make linux
+          make ${{ matrix.target }}
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         # Only upload artifact on pull request or main repo and main branch
@@ -32,5 +40,5 @@ jobs:
           github.event_name == 'pull_request' ||
           (github.repository == 'jcronenberg/DreamDeck' && github.ref == 'refs/heads/main')
         with:
-          name: dreamdeck
+          name: dreamdeck-${{ matrix.target }}
           path: ./bin/
