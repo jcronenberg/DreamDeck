@@ -6,3 +6,4 @@ excluded_directories: !!set
 
 max-line-length: 120
 max-file-lines: 2000
+max-public-methods: 50
