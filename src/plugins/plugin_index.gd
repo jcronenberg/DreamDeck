@@ -46,17 +46,18 @@ static func get_platform() -> String:
 	return "%s.%s" % [OS.get_name().to_lower(), Engine.get_architecture_name()]
 
 
-## Compares dotted version numbers. Negative if [param a] is older than [param b], 0 if they're
-## equal, positive if it's newer.
+## Compares dotted version numbers, which may have a test build suffix like `1.2.3-dev.abc1234`.
+## Negative if [param a] is older than [param b], 0 if they're equal, positive if it's newer.
 static func compare_versions(a: String, b: String) -> int:
-	var a_parts: PackedStringArray = a.split(".")
-	var b_parts: PackedStringArray = b.split(".")
+	var a_parts: PackedStringArray = a.get_slice("-", 0).split(".")
+	var b_parts: PackedStringArray = b.get_slice("-", 0).split(".")
 	for i in maxi(a_parts.size(), b_parts.size()):
 		var a_part: int = a_parts[i].to_int() if i < a_parts.size() else 0
 		var b_part: int = b_parts[i].to_int() if i < b_parts.size() else 0
 		if a_part != b_part:
 			return signi(a_part - b_part)
-	return 0
+	# A test build comes before the release of its version, so the release is offered as an update.
+	return int(b.contains("-")) - int(a.contains("-"))
 
 
 ## The host of [param url], e.g. `github.com`.
