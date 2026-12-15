@@ -118,9 +118,17 @@ func add_int(label: String, key: String, default_value: int, description: String
 ## [param key]: Key string for the object (Will be what it is saved as on disk and also what you
 ## get when running [method get_as_dict])[br]
 ## [param default_value]: Default value[br]
-## [param description](Optional): Description for what this config object does
-func add_float(label: String, key: String, default_value: float, description: String = "") -> void:
-	_config.append(FloatObject.new(label, key, default_value, description))
+## [param description](Optional): Description for what this config object does[br]
+## [param serialize_when_default](Optional): Whether serializing/saving the object
+## should still store the value when it is the same as the default
+func add_float(
+	label: String,
+	key: String,
+	default_value: float,
+	description: String = "",
+	serialize_when_default: bool = true
+) -> void:
+	_config.append(FloatObject.new(label, key, default_value, description, serialize_when_default))
 
 
 ## Adds an int object that is edited with a slider.[br]
@@ -391,10 +399,20 @@ class FloatObject:
 	var _value: float:
 		set = set_value,
 		get = get_value
+	var _default_value: float
+	var _serialize_when_default: bool
 
-	func _init(label: String, key: String, value: float, description: String = ""):
+	func _init(
+		label: String,
+		key: String,
+		value: float,
+		description: String = "",
+		serialize_when_default: bool = true
+	):
 		super(label, key, description)
 		_value = value
+		_default_value = value
+		_serialize_when_default = serialize_when_default
 
 	func get_value() -> float:
 		return _value
@@ -402,8 +420,23 @@ class FloatObject:
 	func set_value(value: float):
 		_value = value
 
+	func get_default_value() -> float:
+		return _default_value
+
+	## A value that matched the old default follows it to the new one.
+	func set_default_value(value: float) -> void:
+		if is_equal_approx(_value, _default_value):
+			_value = value
+		_default_value = value
+
+	func get_serialize_when_default() -> bool:
+		return _serialize_when_default
+
 	func serialize() -> Dictionary:
-		return {_key: _value}
+		if _serialize_when_default or not is_equal_approx(_value, _default_value):
+			return {_key: _value}
+
+		return {}
 
 
 class IntSliderObject:
@@ -871,24 +904,50 @@ class IntEditor:
 class FloatEditor:
 	extends VariantEditor
 	var _value_editor: SpinBox
+	var _reset_to_default_button: TextureButton
+	var _default_value: float
 
 	func _init(object: FloatObject):
 		super(object)
+
+		_default_value = object.get_default_value()
+
+		var value_hbox: HBoxContainer = HBoxContainer.new()
+		value_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value_hbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_child(value_hbox)
 
 		_value_editor = SpinBox.new()
 		_value_editor.step = 0.00001
 		_value_editor.min_value = -100000000
 		_value_editor.max_value = 100000000
 		_value_editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_value_editor.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		add_child(_value_editor)
+		_value_editor.value_changed.connect(_on_value_changed)
+		_value_editor.value_changed.connect(func(value: float) -> void: value_changed.emit(value))
+		value_hbox.add_child(_value_editor)
+
+		# Only where not storing the default means something, e.g. following a global default.
+		if not object.get_serialize_when_default():
+			_reset_to_default_button = TextureButton.new()
+			_reset_to_default_button.texture_normal = RESTORE_DEFAULT_ICON
+			_reset_to_default_button.ignore_texture_size = true
+			_reset_to_default_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+			_reset_to_default_button.custom_minimum_size = Vector2(25, 28)
+			_reset_to_default_button.pressed.connect(set_value.bind(_default_value))
+			value_hbox.add_child(_reset_to_default_button)
+
 		set_value(object.get_value())
 
 	func set_value(value: float):
 		_value_editor.value = value
+		_on_value_changed(value)
 
 	func get_value() -> float:
 		return _value_editor.value
+
+	func _on_value_changed(value: float) -> void:
+		if _reset_to_default_button:
+			_reset_to_default_button.visible = not is_equal_approx(value, _default_value)
 
 
 ## Edits both [Config.IntSliderObject] and [Config.FloatSliderObject].
