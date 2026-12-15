@@ -13,6 +13,7 @@ const DEFAULT_COLUMNS := 1
 const DEFAULT_ROWS := 6
 
 var _macroboard: Macroboard
+var _edit_overlay: EditOverlay = EditOverlay.new()
 var _bg_style: StyleBoxFlat
 var _last_horizontal: bool = false
 
@@ -32,9 +33,12 @@ func _ready() -> void:
 	_macroboard.init(CONF_ID)
 	%MacroboardContainer.add_child(_macroboard)
 
+	_edit_overlay.set_buttons_visible(true, false, false)
+	_edit_overlay.settings_pressed.connect(_on_settings_button_pressed)
+	_edit_overlay.visible = GlobalSignals.get_edit_state()
+	%MacroboardContainer.add_child(_edit_overlay)
 	GlobalSignals.entered_edit_mode.connect(_on_entered_edit_mode)
 	GlobalSignals.exited_edit_mode.connect(_on_exited_edit_mode)
-	%SettingsButton.visible = GlobalSignals.get_edit_state()
 
 	GlobalSignals.sidebar_visibility_changed.connect(_on_sidebar_visibility_changed)
 	visible = GlobalSignals.sidebar_visible
@@ -49,11 +53,11 @@ func _ready() -> void:
 
 
 func _on_entered_edit_mode() -> void:
-	%SettingsButton.visible = true
+	_edit_overlay.visible = true
 
 
 func _on_exited_edit_mode() -> void:
-	%SettingsButton.visible = false
+	_edit_overlay.visible = false
 
 
 func _on_settings_button_pressed() -> void:

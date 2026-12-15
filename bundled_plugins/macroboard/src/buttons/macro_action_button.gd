@@ -4,15 +4,20 @@ extends MacroButtonBase
 ## Emitted when a change to this button has happened.
 signal button_changed
 
+const LONG_PRESS_FILL_COLOR: Color = Color(1, 1, 1, 0.15)
+## Part of the long press time that passes before the fill shows, so normal presses don't flash it.
+const LONG_PRESS_FILL_DELAY: float = 0.75
+
 ## The [Macroboard] a button was/is being dragged on.
 ## Used by [Macroboard] to decide if button has moved from a different one.
 var dragging_macroboard: Macroboard = null
 
-## Set by an owning [Macroboard] to force edit affordance (open editor on click,
-## allow dragging) for this button regardless of the global edit mode. Used to
-## edit a macroboard embedded outside of the normal layout, e.g. the Minimize
-## plugin's quick action bar.
+## Set by the owning [Macroboard] while its buttons are being edited
+## (open editor on click, allow dragging).
 var force_edit_mode: bool = false
+
+## The [Macroboard] this button is on, for its long press settings.
+var macroboard: Macroboard = null
 
 var _button_label: String = ""
 var _icon_path: String = ""
@@ -21,20 +26,49 @@ var _actions: Array[PluginCoordinator.PluginAction]
 
 var _exec_thread: Thread = null
 
+# Seconds held so far, -1 while no long press is running.
+var _hold_time: float = -1.0
+var _long_press_time: float = 0.0
+var _long_press_fill: StyleBoxFlat
+# Set when a long press opened the editor, so the release doesn't run the actions.
+var _long_press_opened: bool = false
+
 
 func _ready() -> void:
 	# Required for dragging to work
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	gui_input.connect(_on_gui_input)
 
 	apply_change()
 
 	set_process(false)
 
 
-func _process(_delta: float) -> void:
-	if _exec_thread and not _exec_thread.is_alive():
+func _process(delta: float) -> void:
+	if _exec_thread and _exec_thread.is_started() and not _exec_thread.is_alive():
 		_exec_thread.wait_to_finish()
+
+	if _hold_time >= 0.0:
+		_hold_time += delta
+		queue_redraw()
+		if _hold_time >= _long_press_time:
+			_open_editor_on_long_press()
+
+	if _hold_time < 0.0 and not (_exec_thread and _exec_thread.is_started()):
 		set_process(false)
+
+
+func _draw() -> void:
+	if _hold_time < 0.0 or _long_press_time <= 0.0:
+		return
+
+	var fill_start: float = _long_press_time * LONG_PRESS_FILL_DELAY
+	var progress: float = (_hold_time - fill_start) / (_long_press_time - fill_start)
+	if progress <= 0.0:
+		return
+	# Grows from the center until it covers the button
+	var fill_size: Vector2 = size * minf(progress, 1.0)
+	draw_style_box(_long_press_fill, Rect2((size - fill_size) / 2.0, fill_size))
 
 
 func deserialize(dict: Dictionary) -> void:
@@ -180,10 +214,14 @@ func _on_popup_confirmed() -> bool:
 
 
 func _on_pressed() -> void:
+	if _long_press_opened:
+		_long_press_opened = false
+		return
+
 	# If not in edit mode, start thread to execute all actions
 	# It is moved to a thread to not block the whole main thread while
 	# blocking actions get executed
-	if not (GlobalSignals.get_edit_state() or force_edit_mode):
+	if not force_edit_mode:
 		if not _exec_thread:
 			_exec_thread = Thread.new()
 		if _exec_thread.is_alive():
@@ -214,10 +252,61 @@ func _execute() -> void:
 
 func _on_button_down() -> void:
 	%AppName.theme_type_variation = "MacroButtonLabelPressed"
+	_long_press_opened = false
+	_start_long_press()
 
 
 func _on_button_up() -> void:
 	%AppName.theme_type_variation = "MacroButtonLabel"
+	_stop_long_press()
+
+
+# The pressed button keeps getting pointer motion, also from outside it.
+func _on_gui_input(event: InputEvent) -> void:
+	if _hold_time < 0.0:
+		return
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		if not Rect2(Vector2.ZERO, size).has_point(event.position):
+			_stop_long_press()
+
+
+func _start_long_press() -> void:
+	if force_edit_mode or not macroboard:
+		return
+	_long_press_time = macroboard.get_long_press_time()
+	if _long_press_time <= 0.0:
+		return
+
+	# Same shape as the button, so the fill keeps its rounded corners
+	var normal_style: StyleBox = get_theme_stylebox("normal")
+	if normal_style is StyleBoxFlat:
+		_long_press_fill = normal_style.duplicate() as StyleBoxFlat
+		_long_press_fill.set_border_width_all(0)
+	else:
+		_long_press_fill = StyleBoxFlat.new()
+	_long_press_fill.bg_color = LONG_PRESS_FILL_COLOR
+
+	_hold_time = 0.0
+	set_process(true)
+
+
+func _stop_long_press() -> void:
+	if _hold_time < 0.0:
+		return
+	_hold_time = -1.0
+	queue_redraw()
+
+
+func _open_editor_on_long_press() -> void:
+	_stop_long_press()
+	_long_press_opened = true
+	# Toggling disabled drops the ongoing press, so letting go doesn't run the actions.
+	disabled = true
+	disabled = false
+	%AppName.theme_type_variation = "MacroButtonLabel"
+	button_pressed = true
+	open_editor()
+	_actions_editor.populate_actions(_actions)
 
 
 # Handles if drag was successful or not
@@ -232,7 +321,7 @@ func _notification(notif: int) -> void:
 
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
-	if not (GlobalSignals.get_edit_state() or force_edit_mode):
+	if not force_edit_mode:
 		return
 
 	var duplicated_node: Button = self.duplicate(0)

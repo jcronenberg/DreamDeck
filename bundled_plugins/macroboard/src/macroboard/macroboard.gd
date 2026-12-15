@@ -16,10 +16,21 @@ const SCENE_PATH: String = "res://bundled_plugins/macroboard/src/macroboard/macr
 ## The gap between buttons
 const BUTTON_GAP = 10
 
-## Forces edit affordance for all buttons in this [Macroboard] regardless of the
-## global edit mode. Set via [method set_force_edit_mode]. Used to edit a
-## macroboard embedded outside of the normal layout, e.g. the Minimize plugin's
-## quick action bar.
+const LONG_PRESS_DEFAULT: String = "Default"
+const LONG_PRESS_ON: String = "On"
+const LONG_PRESS_OFF: String = "Off"
+const LONG_PRESS_MODES: Array[String] = [LONG_PRESS_DEFAULT, LONG_PRESS_ON, LONG_PRESS_OFF]
+const MIN_LONG_PRESS_TIME: float = 0.1
+
+const DONE_BAR_THICKNESS: float = 72.0
+const DONE_BAR_PADDING: float = 8.0
+const DONE_BAR_SEPARATION: int = 10
+const DONE_BUTTON_WIDTH: float = 120.0
+const DONE_BAR_COLOR: Color = Color(0.0, 0.0, 0.0, 0.35)
+
+## Edit affordance for all buttons in this [Macroboard]: open editor on click, allow dragging,
+## show "add" buttons on empty slots. Set via [method set_force_edit_mode], or
+## [method set_button_editing] which also shows a Done bar.
 var force_edit_mode: bool = false
 
 var _action_button: PackedScene = load(
@@ -54,11 +65,40 @@ var _dragged_button_pos: int = -1
 # Path where layout is stored.
 var _layout_path: String
 
+# Whether the buttons are being edited from the settings, with the Done bar shown.
+var _button_editing: bool = false
+var _done_bar: PanelContainer
+var _done_bar_box: BoxContainer
+var _done_bar_label: Label
+var _done_button: Button
+
 
 func _init() -> void:
 	config.add_int("Columns", "columns", 8)
 	config.add_int("Rows", "rows", 3)
 	config.add_bool("Square buttons", "square_buttons", false)
+	config.add_string_array(
+		"Long press to edit",
+		"long_press_edit",
+		LONG_PRESS_DEFAULT,
+		LONG_PRESS_MODES,
+		"Default follows the Macroboard plugin settings."
+	)
+	# Not stored while it matches the plugin setting, so it keeps following it.
+	config.add_float(
+		"Long press time (s)",
+		"long_press_time",
+		MacroboardController.DEFAULT_LONG_PRESS_TIME,
+		"Follows the Macroboard plugin settings unless changed.",
+		false
+	)
+
+
+# The time's default has to follow the plugin setting before loading, otherwise a stored time
+# equal to the constant default would be taken for an unchanged one.
+func _init_config() -> void:
+	_sync_long_press_default()
+	super()
 
 
 ## Sets [member _layout_path] here rather than via [code]@onready[/code], since config can
@@ -131,8 +171,41 @@ func handle_config() -> void:
 
 ## Overwrite confirm function, so it will check for button deletion and ask user.
 func edit_config() -> void:
+	_sync_long_press_default()
+
+	var settings_vbox: VBoxContainer = VBoxContainer.new()
+	settings_vbox.add_theme_constant_override("separation", 10)
 	var config_editor: Config.ConfigEditor = config.generate_editor()
-	PopupManager.init_popup([config_editor], _check_apply_and_save_config.bind(config_editor))
+	config_editor.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	settings_vbox.add_child(config_editor)
+
+	var edit_buttons_button: Button = Button.new()
+	edit_buttons_button.text = "Edit buttons"
+	edit_buttons_button.pressed.connect(_on_edit_buttons_pressed.bind(config_editor))
+	settings_vbox.add_child(edit_buttons_button)
+
+	PopupManager.init_popup([settings_vbox], _check_apply_and_save_config.bind(config_editor))
+
+
+## Seconds a button has to be held to open its settings, 0 if long press is off for this board.
+func get_long_press_time() -> float:
+	var global_settings: Dictionary = _sync_long_press_default()
+	match config.get_object("long_press_edit").get_value():
+		LONG_PRESS_OFF:
+			return 0.0
+		LONG_PRESS_DEFAULT:
+			if not global_settings["long_press_edit"]:
+				return 0.0
+
+	return maxf(config.get_object("long_press_time").get_value(), MIN_LONG_PRESS_TIME)
+
+
+## Edits the buttons in place, with a Done bar along one edge to finish.
+## Finishing saves the layout and config.
+func set_button_editing(value: bool) -> void:
+	_button_editing = value
+	set_force_edit_mode(value)
+	_on_size_changed()
 
 
 ## Saves the current layout to disk.
@@ -140,15 +213,13 @@ func save_layout() -> void:
 	ConfLib.save_config(_layout_path, _create_layout_array())
 
 
-## Forces edit affordance (open editor on click, allow dragging, show "add"
-## buttons on empty slots) for this instance independent of the global edit mode.
-## Disabling it saves the current layout/config, mirroring [method _on_exited_edit_mode].
+## Sets [member force_edit_mode]. Disabling it saves the current layout/config.
 func set_force_edit_mode(value: bool) -> void:
 	force_edit_mode = value
 	for button in _layout_instances:
 		if button is MacroActionButton:
 			button.force_edit_mode = value
-	_toggle_add_buttons(_is_edit_mode_active())
+	_toggle_add_buttons(force_edit_mode)
 
 	if not value:
 		save_layout()
@@ -171,6 +242,7 @@ func associate_signals(action_button: MacroActionButton) -> void:
 		action_button.button_deletion_requested.disconnect(button_signal.callable)
 
 	# Connect to this macroboard
+	action_button.macroboard = self
 	action_button.button_changed.connect(save_layout)
 	action_button.button_deletion_requested.connect(
 		delete_button.bind(action_button), CONNECT_DEFERRED
@@ -207,7 +279,7 @@ func _create_buttons(layout: Array) -> void:
 
 	_place_buttons()
 	# Since all buttons get reset, we need to account for edit mode
-	_toggle_add_buttons(_is_edit_mode_active())
+	_toggle_add_buttons(force_edit_mode)
 
 
 func _create_action_button(button_dict: Dictionary) -> MacroActionButton:
@@ -225,7 +297,7 @@ func _create_no_button() -> MacroNoButton:
 	no_button.replace_button.connect(add_action_button, CONNECT_DEFERRED)
 	no_button.button_deletion_requested.connect(delete_button.bind(no_button), CONNECT_DEFERRED)
 	no_button.set_custom_minimum_size(_button_min_size)
-	no_button.set_add_button(_is_edit_mode_active())
+	no_button.set_add_button(force_edit_mode)
 	return no_button
 
 
@@ -250,12 +322,6 @@ func _place_buttons() -> void:
 		i += 1
 
 
-# Whether edit affordance should currently be active, either because the app's
-# global edit mode is on or because this instance was forced into it.
-func _is_edit_mode_active() -> bool:
-	return GlobalSignals.get_edit_state() or force_edit_mode
-
-
 # Toggles all [MacroNoButton]s.
 func _toggle_add_buttons(state: bool) -> void:
 	for row in %RowSeparator.get_children():
@@ -264,10 +330,9 @@ func _toggle_add_buttons(state: bool) -> void:
 				button.set_add_button(state)
 
 
-# Returns the maximum size the buttons can have based on [member _max_buttons] and current size.
-# Respects [member _keep_buttons_square] flag.
-func _calculate_button_size() -> Vector2:
-	var macroboard_size: Vector2 = get_size()
+# Returns the maximum size the buttons can have based on [member _max_buttons] and
+# [param macroboard_size]. Respects [member _keep_buttons_square] flag.
+func _calculate_button_size(macroboard_size: Vector2) -> Vector2:
 	var button_size: Vector2 = Vector2()
 	button_size.x = int(
 		((macroboard_size.x - _max_buttons.x * BUTTON_GAP) + BUTTON_GAP) / _max_buttons.x
@@ -291,10 +356,13 @@ func _calculate_button_size() -> Vector2:
 
 # Handle button dragging
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	if not force_edit_mode:
+		return false
 	if data.has("type") and data["type"] == "macroboard_button":
 		if not _has_space() and not _layout_instances.has(data["ref"]):
 			return false
-		_handle_lifted_button(_get_drag_position(data["preview"]), data["ref"])
+		var position_on_grid: Vector2 = _get_drag_position(data["preview"]) - %RowSeparator.position
+		_handle_lifted_button(position_on_grid, data["ref"])
 		return true
 
 	return false
@@ -315,7 +383,7 @@ func _has_space() -> bool:
 
 
 # Entry function for a button being dragged.
-# [param cursor_position]: The position of the cursor relative to this macroboard.
+# [param cursor_position]: The position of the cursor relative to the button grid.
 # [param lifted_button]: Instance of the button itself that is calling this function.
 func _handle_lifted_button(cursor_position: Vector2, lifted_button: MacroActionButton) -> void:
 	lifted_button.set_custom_minimum_size(_button_min_size)
@@ -333,6 +401,8 @@ func _handle_lifted_button(cursor_position: Vector2, lifted_button: MacroActionB
 # Calculates where in the layout array [param cursor_position] would slot in.
 func _calculate_button_position(cursor_position: Vector2) -> int:
 	var pos: Vector2 = floor(cursor_position / (_button_min_size + Vector2(BUTTON_GAP, BUTTON_GAP)))
+	# Guards against positions left of or above the grid
+	pos = Vector2(maxf(pos.x, 0.0), maxf(pos.y, 0.0))
 	if pos.y >= _max_buttons.y:
 		pos.y = _max_buttons.y - 1
 	if pos.x >= _max_buttons.x:
@@ -402,7 +472,11 @@ func _resize_buttons() -> void:
 # Called when size of the [Macroboard] changes.
 # Updates [member _button_min_size] and resizes buttons.
 func _on_size_changed() -> void:
-	var new_button_min_size: Vector2 = _calculate_button_size()
+	var grid_rect: Rect2 = _get_grid_rect()
+	%RowSeparator.position = grid_rect.position
+	_update_done_bar(grid_rect)
+
+	var new_button_min_size: Vector2 = _calculate_button_size(grid_rect.size)
 	if _button_min_size == new_button_min_size:
 		return
 	_button_min_size = new_button_min_size
@@ -422,15 +496,107 @@ func _create_layout_array() -> Array:
 	return button_array
 
 
-func _on_entered_edit_mode() -> void:
-	_toggle_add_buttons(_is_edit_mode_active())
+# The area for the buttons. While button editing, the Done bar takes the edge whose loss
+# shrinks the buttons the least.
+func _get_grid_rect() -> Rect2:
+	if not _button_editing:
+		return Rect2(Vector2.ZERO, size)
+
+	var below_bar: Rect2 = Rect2(0, DONE_BAR_THICKNESS, size.x, size.y - DONE_BAR_THICKNESS)
+	var beside_bar: Rect2 = Rect2(DONE_BAR_THICKNESS, 0, size.x - DONE_BAR_THICKNESS, size.y)
+	var below_size: Vector2 = _calculate_button_size(below_bar.size)
+	var beside_size: Vector2 = _calculate_button_size(beside_bar.size)
+	if minf(beside_size.x, beside_size.y) > minf(below_size.x, below_size.y):
+		return beside_bar
+	return below_bar
 
 
-func _on_exited_edit_mode() -> void:
-	_toggle_add_buttons(_is_edit_mode_active())
+func _update_done_bar(grid_rect: Rect2) -> void:
+	if not _button_editing:
+		if _done_bar:
+			_done_bar.visible = false
+		return
 
-	save_layout()
-	config.save()
+	if not _done_bar:
+		_create_done_bar()
+	_done_bar.visible = true
+
+	var beside: bool = grid_rect.position.x > 0.0
+	_done_bar_box.vertical = beside
+	var button_thickness: float = DONE_BAR_THICKNESS - 2.0 * DONE_BAR_PADDING
+	# The button shrinks with narrow boards too, so Done stays reachable on e.g. a thin sidebar
+	var button_width: float = minf(DONE_BUTTON_WIDTH, size.x - 2.0 * DONE_BAR_PADDING)
+	_done_button.custom_minimum_size = (
+		Vector2(0, button_thickness) if beside else Vector2(button_width, button_thickness)
+	)
+	var needed_width: float = (
+		_done_bar_label.get_minimum_size().x
+		+ DONE_BAR_SEPARATION
+		+ button_width
+		+ 2.0 * DONE_BAR_PADDING
+	)
+	_done_bar_label.visible = not beside and needed_width <= size.x
+	_done_bar.position = Vector2.ZERO
+	if beside:
+		_done_bar.size = Vector2(DONE_BAR_THICKNESS, size.y)
+	else:
+		_done_bar.size = Vector2(size.x, DONE_BAR_THICKNESS)
+
+
+func _create_done_bar() -> void:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = DONE_BAR_COLOR
+	style.set_content_margin_all(DONE_BAR_PADDING)
+
+	_done_bar = PanelContainer.new()
+	_done_bar.add_theme_stylebox_override("panel", style)
+	add_child(_done_bar)
+
+	_done_bar_box = BoxContainer.new()
+	_done_bar_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_done_bar_box.add_theme_constant_override("separation", DONE_BAR_SEPARATION)
+	_done_bar.add_child(_done_bar_box)
+
+	_done_bar_label = Label.new()
+	_done_bar_label.text = "Editing buttons"
+	_done_bar_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_done_bar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_done_bar_box.add_child(_done_bar_label)
+
+	_done_button = Button.new()
+	_done_button.text = "Done"
+	# Keeps the side bar from growing past its thickness
+	_done_button.clip_text = true
+	_done_button.pressed.connect(set_button_editing.bind(false))
+	_done_bar_box.add_child(_done_button)
+
+
+# Keeps the time's default at the plugin setting, so an unchanged time follows it.
+# Returns the plugin's long press settings.
+func _sync_long_press_default() -> Dictionary:
+	var global_settings: Dictionary = {
+		"long_press_edit": MacroboardController.DEFAULT_LONG_PRESS_EDIT,
+		"long_press_time": MacroboardController.DEFAULT_LONG_PRESS_TIME,
+	}
+	var loader: PluginLoaderBase = PluginCoordinator.get_plugin_loader("Macroboard")
+	var controller: PluginControllerBase = (
+		loader.get_controller("MacroboardController") if loader else null
+	)
+	if controller:
+		global_settings.merge(controller.config.get_as_dict(), true)
+
+	config.get_object("long_press_time").set_default_value(global_settings["long_press_time"])
+	return global_settings
+
+
+func _on_edit_buttons_pressed(config_editor: Config.ConfigEditor) -> void:
+	if not await _check_apply_and_save_config(config_editor):
+		return
+	PopupManager.close_popup()
+	# The edit mode overlays would cover the board
+	if GlobalSignals.get_edit_state():
+		GlobalSignals.exit_edit_mode()
+	set_button_editing(true)
 
 
 # Removes up to [param count] [MacroNoButton]s starting from the back of the layout.[br]
@@ -502,10 +668,14 @@ func _on_confirm_dialog_canceled() -> void:
 
 
 # Function for [method Macroboard.edit_config] when popup gets confirmed.
-func _check_apply_and_save_config(config_editor: Config.ConfigEditor) -> void:
-	if await _on_macroboard_config_change(config_editor.serialize()):
-		# Need to save before applying, because it applies from disk
-		# and the deleted [MacroNoButton]s weren't saved before.
-		save_layout()
-		config_editor.apply()
-		config_editor.save()
+# Returns false if the user declined the button deletion warning, which keeps the popup open.
+func _check_apply_and_save_config(config_editor: Config.ConfigEditor) -> bool:
+	if not await _on_macroboard_config_change(config_editor.serialize()):
+		return false
+
+	# Need to save before applying, because it applies from disk
+	# and the deleted [MacroNoButton]s weren't saved before.
+	save_layout()
+	config_editor.apply()
+	config_editor.save()
+	return true

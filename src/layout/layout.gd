@@ -8,6 +8,8 @@ const SPLIT_HANDLE_MODULATE := Color(8.0, 8.0, 8.0, 1.0)
 
 var _new_panel_leaf: DockableLayoutPanel:  # Parent for new panel
 	set = set_new_panel_leaf
+# Add button for edit mode while there are no panels, which would otherwise have no overlay.
+var _empty_overlay: EditOverlay = EditOverlay.new()
 @onready var _conf_path: String = PluginCoordinator.get_conf_dir("").path_join(SAVE_FILENAME)
 
 
@@ -34,6 +36,8 @@ func _ready():
 	GlobalSignals.sidebar_visibility_changed.connect(_apply_sidebar_inset)
 	_apply_sidebar_inset()
 
+	_setup_empty_overlay()
+
 
 ## Insets this container's edges so it keeps clear of the sidebar
 ## (see the global "Sidebar position"/"Sidebar thickness" settings).
@@ -57,6 +61,42 @@ func _apply_sidebar_inset() -> void:
 
 func save():
 	ConfLib.save_config(_conf_path, serialize())
+
+
+# A sibling rather than a child, since every child of the layout becomes a docked panel.
+func _setup_empty_overlay() -> void:
+	_empty_overlay.set_anchors_preset(PRESET_TOP_LEFT)
+	_empty_overlay.set_blur_enabled(false)
+	_empty_overlay.set_buttons_visible(false, true, false)
+	_empty_overlay.add_pressed.connect(PluginCoordinator.add_panel.bind(null, self))
+	add_sibling.call_deferred(_empty_overlay)
+	_update_empty_overlay.call_deferred()
+
+	item_rect_changed.connect(_update_empty_overlay)
+	GlobalSignals.entered_edit_mode.connect(_update_empty_overlay)
+	GlobalSignals.exited_edit_mode.connect(_update_empty_overlay)
+	PluginCoordinator.panels_changed.connect(_update_empty_overlay)
+
+
+func _update_empty_overlay() -> void:
+	if not _empty_overlay.is_inside_tree():
+		return
+
+	var has_panels: bool = false
+	for child in get_children():
+		if child is LayoutPanel and not child.is_queued_for_deletion():
+			has_panels = true
+			break
+	var first_time_launch: Node = get_node_or_null("/root/Main/FirstTimeLaunch")
+	var first_launch_shown: bool = (
+		first_time_launch != null and not first_time_launch.is_queued_for_deletion()
+	)
+
+	_empty_overlay.visible = (
+		GlobalSignals.get_edit_state() and not has_panels and not first_launch_shown
+	)
+	_empty_overlay.position = position
+	_empty_overlay.size = size
 
 
 func serialize() -> Dictionary:

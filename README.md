@@ -33,7 +33,7 @@ The binary can now be found in `bin/`
 On Linux, you can now also install it via `make install` (requires root privileges)
 
 ### Configuring
-In the main menu, plugins can be installed, enabled and disabled. You can also enter edit mode, which let's you configure the Macroboard plugin.  
+In the main menu, plugins can be installed, enabled and disabled. You can also enter edit mode, which lets you add, remove, arrange and configure panels. A Macroboard's buttons are edited via "Edit buttons" in its settings, or by holding a button.  
 The configuration files can be found in `~/.local/share/dreamdeck` after the app was once launched.
 You can also specify a custom directory via a cli argument like this `--confdir=local_config` (Note that a `=` is mandatory because of the way godot handles cli arguments).  
 It is not recommended to edit the config files yourself.  

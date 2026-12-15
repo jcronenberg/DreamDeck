@@ -34,13 +34,6 @@ icon_alignment = 1
 expand_icon = true
 script = ExtResource("2")
 
-[node name="SettingsButton" type="Button" parent="VBox" unique_id=805711900]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(0, 30)
-layout_mode = 2
-text = "Edit"
-
 [node name="MacroboardContainer" type="Control" parent="VBox" unique_id=1184781418]
 unique_name_in_owner = true
 layout_mode = 2
@@ -48,4 +41,3 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [connection signal="pressed" from="VBox/MenuButton" to="VBox/MenuButton" method="_on_MenuButton_pressed"]
-[connection signal="pressed" from="VBox/SettingsButton" to="." method="_on_settings_button_pressed"]

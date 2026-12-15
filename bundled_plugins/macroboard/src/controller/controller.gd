@@ -6,6 +6,8 @@ const DEFAULT_BG_COLOR = Color(1, 1, 1, 0.11)
 const DEFAULT_PRESSED_COLOR = Color(1, 1, 1, 0.196)
 const THEME_TYPE_VARIATION = "MacroButton"
 const MACROBOARD_THEME = preload("res://bundled_plugins/macroboard/themes/theme.tres")
+const DEFAULT_LONG_PRESS_EDIT: bool = true
+const DEFAULT_LONG_PRESS_TIME: float = 1.4
 
 
 func _init():
@@ -14,6 +16,20 @@ func _init():
 	config.add_color("Pressed background color", "pressed_color", DEFAULT_PRESSED_COLOR, "", false)
 	config.add_color("Normal font color", "font_color", DEFAULT_FONT_COLOR, "", false)
 	config.add_color("Pressed font color", "font_pressed_color", DEFAULT_FONT_COLOR, "", false)
+	config.add_bool(
+		"Long press to edit",
+		"long_press_edit",
+		DEFAULT_LONG_PRESS_EDIT,
+		"Holding a button opens its settings. Each macroboard can override this."
+	)
+	# Not stored while unchanged, so a new default reaches existing setups.
+	config.add_float(
+		"Long press time (s)",
+		"long_press_time",
+		DEFAULT_LONG_PRESS_TIME,
+		"How long a button has to be held. Each macroboard can override this.",
+		false
+	)
 
 
 func handle_config() -> void:
