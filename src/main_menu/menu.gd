@@ -1,11 +1,13 @@
+class_name Menu
 extends Panel
+
+enum Side { LEFT, RIGHT }
 
 const TWEEN_SPEED := 0.5
 const MAX_MENU_MARGIN := 400.0
 
 # 1.0 when the menu slides out from the left edge, -1.0 when from the right.
 var _dir: float = 1.0
-var _edge_offset: float = 0.0
 var _bg_style: StyleBoxFlat
 var _tween: Tween
 # Tracks the intended open/closed state independently of `visible`, since
@@ -19,7 +21,6 @@ func _ready() -> void:
 	_bg_style = get_theme_stylebox("panel")
 
 	GlobalSignals.menu_open_requested.connect(_open)
-	GlobalSignals.sidebar_visibility_changed.connect(apply_config)
 	ConfigLoader.config.config_changed.connect(apply_config)
 
 
@@ -30,23 +31,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Applies the global menu settings: colors, plus which side the menu slides
-## out from. It follows the sidebar's edge, sliding out from the left unless
-## the sidebar is on the right, and keeps clear of the sidebar when they
-## share a side (unless the sidebar is hidden). Snaps to the new side even if
-## currently open.
+## out from (see "Menu side"). Snaps to the new side even if currently open.
 func apply_config() -> void:
 	var data: Dictionary = ConfigLoader.get_config()
 	_apply_colors(data)
 
-	var pos: Sidebar.SidebarPosition = data["sidebar_position"]
-	var thickness: float = data["sidebar_thickness"] if GlobalSignals.sidebar_visible else 0.0
-	_dir = -1.0 if pos == Sidebar.SidebarPosition.RIGHT else 1.0
-	var shares_side: bool = not Sidebar.is_horizontal_sidebar_position(pos)
-	_edge_offset = thickness if shares_side else 0.0
-	# Also keep clear of a horizontal sidebar by insetting the top/bottom edge.
-	# These don't change while the menu slides, so they only need setting here.
-	offset_top = thickness if pos == Sidebar.SidebarPosition.TOP else 0.0
-	offset_bottom = -thickness if pos == Sidebar.SidebarPosition.BOTTOM else 0.0
+	_dir = -1.0 if data["menu_side"] == Side.RIGHT else 1.0
 	_apply_offsets(MAX_MENU_MARGIN if _is_open else 0.0)
 
 
@@ -127,12 +117,11 @@ func _apply_offsets(width: float) -> void:
 	var anchor: float = 0.0 if _dir > 0 else 1.0
 	anchor_left = anchor
 	anchor_right = anchor
-	offset_left = minf(_dir * _edge_offset, _far_offset(width))
-	offset_right = maxf(_dir * _edge_offset, _far_offset(width))
+	offset_left = minf(0.0, _far_offset(width))
+	offset_right = maxf(0.0, _far_offset(width))
 
 
-# The offset of the menu's far edge when open [param width] pixels: the near
-# edge sits _edge_offset from the screen edge and the far edge is the open
-# width further in, both signed away from the anchored screen edge.
+# The offset of the menu's far edge when open [param width] pixels, signed away
+# from the anchored screen edge.
 func _far_offset(width: float) -> float:
-	return _dir * (_edge_offset + width)
+	return _dir * width

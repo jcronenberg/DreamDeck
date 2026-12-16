@@ -8,6 +8,8 @@ const GROUP_BAR_COLOR: Color = Color(0.0, 0.0, 0.0, 0.35)
 ## How much taller than wide a group has to get before its bar moves to the side. It only moves
 ## back once the group is at least as wide as tall, so it doesn't flip as its minimum size changes.
 const GROUP_BAR_SWITCH_RATIO: float = 1.25
+## Keeps panels from collapsing to nothing while still allowing thin button rails.
+const MIN_WIDTH: float = 48.0
 
 var plugin: String
 var scene: String
@@ -52,10 +54,7 @@ func add_plugin_scene(plugin_name: String, scene_dict: Dictionary):
 		$MarginContainer.add_child(_plugin_instance)
 
 		custom_minimum_size = _plugin_instance.custom_minimum_size
-		# Min x should be at least 200 otherwise things like the tabbar in edit mode
-		# become basically unusable
-		if custom_minimum_size.x < 200:
-			custom_minimum_size.x = 200
+		custom_minimum_size.x = maxf(custom_minimum_size.x, MIN_WIDTH)
 		if _is_group():
 			if _plugin_instance.is_node_ready():
 				_connect_nested_layout()

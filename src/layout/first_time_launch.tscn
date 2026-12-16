@@ -20,7 +20,7 @@ layout_mode = 2
 size_flags_vertical = 1
 text = "It looks like this is your first time launching DreamDeck.
 Click the button below to add your first panel.
-You will also be automatically put into 'Edit Mode'. You can toggle this by going to the menu in the top left."
+You will also be automatically put into 'Edit Mode'. You can toggle this in the menu, which opens when you swipe in from the left edge of the screen (or press Escape)."
 horizontal_alignment = 1
 autowrap_mode = 2
 

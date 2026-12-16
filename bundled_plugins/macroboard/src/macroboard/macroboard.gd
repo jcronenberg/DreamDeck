@@ -524,7 +524,7 @@ func _update_done_bar(grid_rect: Rect2) -> void:
 	var beside: bool = grid_rect.position.x > 0.0
 	_done_bar_box.vertical = beside
 	var button_thickness: float = DONE_BAR_THICKNESS - 2.0 * DONE_BAR_PADDING
-	# The button shrinks with narrow boards too, so Done stays reachable on e.g. a thin sidebar
+	# The button shrinks with narrow boards too, so Done stays reachable on e.g. a thin rail of buttons
 	var button_width: float = minf(DONE_BUTTON_WIDTH, size.x - 2.0 * DONE_BAR_PADDING)
 	_done_button.custom_minimum_size = (
 		Vector2(0, button_thickness) if beside else Vector2(button_width, button_thickness)

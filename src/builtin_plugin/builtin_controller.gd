@@ -57,10 +57,6 @@ func exec_cmd(blocking: bool, command: String) -> bool:
 	return true
 
 
-func toggle_sidebar(_blocking: bool) -> void:
-	GlobalSignals.toggle_sidebar.call_deferred()
-
-
 func open_menu(_blocking: bool) -> void:
 	GlobalSignals.menu_open_requested.emit.call_deferred()
 

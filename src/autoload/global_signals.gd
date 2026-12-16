@@ -6,11 +6,9 @@ signal entered_resize_mode
 signal exited_resize_mode
 signal activated_plugins_changed
 signal menu_open_requested
-signal sidebar_visibility_changed
 
 var edit_state: bool = false
 var resize_state: bool = false
-var sidebar_visible: bool = true
 
 
 func toggle_edit_mode():
@@ -57,11 +55,6 @@ func exit_resize_mode():
 
 func get_resize_state() -> bool:
 	return resize_state
-
-
-func toggle_sidebar():
-	sidebar_visible = not sidebar_visible
-	sidebar_visibility_changed.emit()
 
 
 # The purpose for this function is mainly when importing a config backup.
