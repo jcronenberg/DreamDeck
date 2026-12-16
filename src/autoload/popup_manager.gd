@@ -137,7 +137,8 @@ func _set_current_popup(
 	_popup_stack = [_create_stack_item(scenes, confirm_callable, cancel_callable)]
 	_popup.set_cancel_text("Cancel")
 	_update_title()
-	_popup.show()
+	if not _popup.visible:
+		_popup.popup_centered_ratio(SimpleWindow.SIZE_RATIO)
 
 
 func _create_stack_item(
@@ -197,6 +198,9 @@ class SimpleWindow:
 	signal confirmed
 	signal cancelled
 
+	## Of DreamDeck's window, set on each open
+	const SIZE_RATIO: float = 0.8
+
 	var _buttons_hbox: HBoxContainer = HBoxContainer.new()
 	var _confirm_button: Button = Button.new()
 	var _cancel_button: Button = Button.new()
@@ -206,8 +210,6 @@ class SimpleWindow:
 
 	func _init() -> void:
 		theme_type_variation = &"LargeWindow"
-		set_size(Vector2(1000, 600))
-		set_initial_position(Window.WINDOW_INITIAL_POSITION_CENTER_PRIMARY_SCREEN)
 
 		_margin.set("theme_override_constants/margin_left", 20)
 		_margin.set("theme_override_constants/margin_right", 20)
@@ -234,6 +236,18 @@ class SimpleWindow:
 		_buttons_hbox.add_child(_confirm_button)
 		_buttons_hbox.add_child(_cancel_button)
 		_vbox.add_child(_buttons_hbox)
+		get_tree().root.size_changed.connect(_fit_into_dreamdeck)
+
+	# Keeps it, title bar included, inside DreamDeck's window when that shrinks
+	func _fit_into_dreamdeck() -> void:
+		if not visible:
+			return
+		var area: Rect2i = Rect2i(get_tree().root.get_visible_rect())
+		var title_height: int = get_theme_constant("title_height")
+		area.position.y += title_height
+		area.size.y -= title_height
+		size = size.min(area.size)
+		position = position.clamp(area.position, area.end - size)
 
 	func set_scene(nodes: Array[Control]) -> void:
 		for scroll_container in _scene_parent.get_children():
