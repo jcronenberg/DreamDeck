@@ -105,14 +105,10 @@ func _on_import_button_pressed() -> void:
 func _on_import_file_dialog_completed(path: String) -> void:
 	# If FirstTimeLaunch is open there is no config, so no confirmation is required
 	if not get_node_or_null("/root/Main/FirstTimeLaunch"):
-		var confirm_dialog = ConfirmationDialog.new()
-		confirm_dialog.dialog_text = "This will delete the entire current configuration. Are you sure?"
-		PopupManager.get_current_popup().add_child(confirm_dialog)
-		confirm_dialog.initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_PRIMARY_SCREEN
-		confirm_dialog.show()
-		confirm_dialog.confirmed.connect(_on_confirm_import.bindv([path]))
-	else:
-		_on_confirm_import(path)
+		var text: String = "This will delete the entire current configuration. Are you sure?"
+		if not await DialogHelper.confirm(text):
+			return
+	_on_confirm_import(path)
 
 
 func _on_confirm_import(path: String) -> void:

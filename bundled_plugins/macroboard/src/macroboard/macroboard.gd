@@ -2,13 +2,6 @@ class_name Macroboard
 extends PluginSceneBase
 ## A board that contains [ShellButton]s which can execute all kind of functions.
 
-## WARNING! Should pretty much never be used outside of the [Macroboard] instance itself.[br][br]
-## Signal that gets emitted when confirm dialog gets closed
-## with the bool value representing true if confirmed, otherwise false.[br]
-## This is necessary because awaiting both [ConfirmationDialog] signals,
-## confirmed and canceled is not possible.
-signal confirm_dialog_closed(bool)
-
 ## Path of the Macroboard scene, for anything that embeds a Macroboard outside the layout.
 const SCENE_PATH: String = "res://bundled_plugins/macroboard/src/macroboard/macroboard.tscn"
 
@@ -641,30 +634,15 @@ func _on_macroboard_config_change(new_config_dict: Dictionary) -> bool:
 	return true
 
 
-# Shows and returns the value of a [ConfirmationDialog],
-# warning the user of imminent button deletion.
+# Warns the user of imminent button deletion, returns whether they want to continue.
 func _show_button_deletion_warning() -> bool:
-	var confirm_dialog: ConfirmationDialog = ConfirmationDialog.new()
-	confirm_dialog.dialog_text = """WARNING!
-Existing buttons will be deleted by the size change (starting from the back).
-Are you certain you want to continue?
-"""
-	add_child(confirm_dialog)
-	confirm_dialog.initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_PRIMARY_SCREEN
-	confirm_dialog.show()
-	confirm_dialog.confirmed.connect(_on_confirm_dialog_confirmed)
-	confirm_dialog.canceled.connect(_on_confirm_dialog_canceled)
-	var ret: bool = await confirm_dialog_closed
-	confirm_dialog.queue_free()
-	return ret
-
-
-func _on_confirm_dialog_confirmed() -> void:
-	confirm_dialog_closed.emit(true)
-
-
-func _on_confirm_dialog_canceled() -> void:
-	confirm_dialog_closed.emit(false)
+	return await DialogHelper.confirm(
+		(
+			"Existing buttons will be deleted by the size change (starting from the back).\n"
+			+ "Are you certain you want to continue?"
+		),
+		"Warning"
+	)
 
 
 # Function for [method Macroboard.edit_config] when popup gets confirmed.

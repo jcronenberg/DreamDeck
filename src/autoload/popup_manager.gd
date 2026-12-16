@@ -116,6 +116,13 @@ func get_current_popup_tabs() -> Array[Control]:
 	return _popup_stack.back().control_nodes
 
 
+## The popup's window while it's shown, null otherwise.
+func get_popup_window() -> Window:
+	if is_instance_valid(_popup) and _popup.visible:
+		return _popup
+	return null
+
+
 ## Closes the current popup.
 ## Also calls cancel on all items on the stack.
 func close_popup() -> void:

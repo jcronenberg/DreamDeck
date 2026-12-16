@@ -58,7 +58,7 @@ func open_editor(new_button: bool = false) -> void:
 	if not new_button:
 		var button: Button = Button.new()
 		button.text = "Delete Button"
-		button.pressed.connect(_on_delete_button_pressed.bind(button))
+		button.pressed.connect(_on_delete_button_pressed)
 		settings_vbox.add_child(button)
 
 	_actions_editor = ActionsEditor.new()
@@ -98,16 +98,10 @@ func _on_popup_confirmed() -> bool:
 
 
 # Function called when a user presses the delete key for this button.
-# It constructs a [ConfirmationDialog] to make sure it isn't deleted accidentally.
-func _on_delete_button_pressed(delete_button: Button) -> void:
-	var confirm_dialog: ConfirmationDialog = ConfirmationDialog.new()
-	confirm_dialog.dialog_text = "Do you really want to delete this button?"
-	# Not a child of this button: while its settings are shown inside another popup level (e.g.
-	# Minimize's quick bar editor), this button is out of the tree and the dialog wouldn't show.
-	delete_button.add_child(confirm_dialog)
-	confirm_dialog.initial_position = Window.WINDOW_INITIAL_POSITION_CENTER_PRIMARY_SCREEN
-	confirm_dialog.show()
-	confirm_dialog.connect("confirmed", _on_confirm_deletion)
+# It asks for confirmation to make sure it isn't deleted accidentally.
+func _on_delete_button_pressed() -> void:
+	if await DialogHelper.confirm("Do you really want to delete this button?"):
+		_on_confirm_deletion()
 
 
 func _on_confirm_deletion() -> void:
