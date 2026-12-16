@@ -29,6 +29,8 @@ var _tween
 
 
 func _ready() -> void:
+	# Growing both ways centers the overflow, shifting position left so the scroll starts mid-text
+	grow_horizontal = GROW_DIRECTION_END
 	resized.connect(_on_resized)
 
 
