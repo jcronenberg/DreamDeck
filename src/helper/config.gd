@@ -971,14 +971,21 @@ class SliderEditor:
 			_slider.min_value = float_object.min_value
 			_slider.max_value = float_object.max_value
 			_slider.step = float_object.step
+
+		# Own box so the value label doesn't take from the slider's half of the row.
+		var value_hbox: HBoxContainer = HBoxContainer.new()
+		value_hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value_hbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		add_child(value_hbox)
+
 		_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		add_child(_slider)
+		value_hbox.add_child(_slider)
 
 		# Fixed width, so the slider doesn't shift while dragging.
 		_value_label.custom_minimum_size = Vector2(60, 0)
 		_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		add_child(_value_label)
+		value_hbox.add_child(_value_label)
 
 		set_value(object.get_value())
 		_slider.value_changed.connect(
