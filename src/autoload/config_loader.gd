@@ -8,6 +8,9 @@ const DEFAULT_CONFIG := {
 	"Window Size": {"Width": 1280, "Height": 800},
 }
 
+const UI_SCALE_MIN: float = 0.5
+const UI_SCALE_MAX: float = 3.0
+
 var conf_dir: String = ArgumentParser.get_conf_dir()
 var config: Config = Config.new()
 
@@ -24,6 +27,15 @@ func _ready():
 	config.add_bool("Debug mode", "debug", false)
 	config.add_int("Window size width", "window_size_x", 1280)
 	config.add_int("Window size height", "window_size_y", 800)
+	config.add_float_slider(
+		"UI scale",
+		"ui_scale",
+		1.0,
+		UI_SCALE_MIN,
+		UI_SCALE_MAX,
+		0.05,
+		"Scales everything in DreamDeck, e.g. to make it larger on high-resolution screens"
+	)
 	config.add_dict(
 		"Menu side",
 		"menu_side",
@@ -85,6 +97,7 @@ func _handle_config():
 	else:
 		get_window().mode = Window.MODE_WINDOWED
 		get_window().set_size(Vector2(config_data["window_size_x"], config_data["window_size_y"]))
+	get_window().content_scale_factor = clampf(config_data["ui_scale"], UI_SCALE_MIN, UI_SCALE_MAX)
 
 	# Background Settings
 	get_window().transparent = true
