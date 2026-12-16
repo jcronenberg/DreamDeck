@@ -30,7 +30,7 @@ tabs_visible = false
 [node name="FirstTimeLaunch" parent="." unique_id=1956409067 instance=ExtResource("3_itfh7")]
 layout_mode = 1
 
-[node name="EdgeSwipe" type="Control" parent="."]
+[node name="EdgeSwipe" type="Control" parent="." unique_id=970350204]
 layout_mode = 1
 anchors_preset = 9
 anchor_bottom = 1.0
