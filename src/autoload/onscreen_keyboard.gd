@@ -58,6 +58,7 @@ func close() -> void:
 	_stop_repeat()
 	_window.release_all()
 	_unregister_touch()
+	NativeTouchRouter.unregister_window(_window)
 	_window.queue_free()
 	_window = null
 	closed.emit()
@@ -131,6 +132,7 @@ func _open() -> void:
 	_window.moved.connect(_save_offset)
 	add_child(_window)
 	_window.show()
+	NativeTouchRouter.register_window(_window)
 	_sync_touch_registration()
 	opened.emit()
 
