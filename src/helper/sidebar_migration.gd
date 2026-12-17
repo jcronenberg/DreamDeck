@@ -10,10 +10,6 @@ const OLD_CONFIG_KEYS: Array[String] = ["sidebar_color", "sidebar_position", "si
 # The sidebar's defaults, for configs that never stored them.
 const DEFAULT_THICKNESS: float = 80.0
 const DEFAULT_LENGTH: int = 6
-const DEFAULT_WINDOW_SIZE: Vector2 = Vector2(1280, 800)
-const MENU_ICON: String = "res://resources/icons/hamburger_menu.png"
-# Relative to the conf dir, like icons the user picks.
-const MENU_ICON_PATH: String = "icons/hamburger_menu.png"
 
 
 ## Runs on raw files before [ConfigLoader] loads, since saving the config drops the old keys.
@@ -89,15 +85,8 @@ static func _is_builtin_action(action: Variant, func_name: String) -> bool:
 
 # The split percent that gives the board roughly the sidebar's old pixel thickness.
 static func _get_thickness_ratio(config: Dictionary, horizontal: bool) -> float:
-	var window: Vector2 = Vector2(
-		config.get("window_size_x", DEFAULT_WINDOW_SIZE.x),
-		config.get("window_size_y", DEFAULT_WINDOW_SIZE.y)
-	)
-	if config.get("fullscreen", false):
-		window = Vector2(DisplayServer.screen_get_size())
-	var length: float = window.y if horizontal else window.x
 	var thickness: float = float(config.get("sidebar_thickness", DEFAULT_THICKNESS))
-	return clampf(thickness / maxf(length, 1.0), 0.02, 0.5)
+	return DefaultLayout.get_sidebar_ratio(config, thickness, horizontal)
 
 
 # The sidebar's built-in menu button is gone, so the board gets an "Open menu" button in a new
@@ -118,23 +107,7 @@ static func _add_menu_line(conf_dir: String, board_dir: String, horizontal: bool
 	var buttons: Array = data if data is Array else []
 
 	if not _has_menu_button(buttons):
-		var menu_button: Dictionary = {
-			"actions":
-			[
-				{
-					"args": [],
-					"blocking": false,
-					"controller": "",
-					"func_name": "open_menu",
-					"plugin": "DreamDeck",
-				}
-			],
-			"button_label": "Menu",
-			"icon_path": "",
-			"show_button_label": false,
-		}
-		if _export_menu_icon(conf_dir):
-			menu_button["icon_path"] = MENU_ICON_PATH
+		var menu_button: Dictionary = DefaultLayout.create_menu_button(conf_dir)
 		var new_buttons: Array = []
 		if horizontal:
 			for row: int in rows:
@@ -154,19 +127,6 @@ static func _add_menu_line(conf_dir: String, board_dir: String, horizontal: bool
 	config["columns"] = columns
 	config["rows"] = rows
 	ConfLib.save_config(config_path, config)
-
-
-# Buttons load icons as plain image files, so the bundled (imported) icon is written out as a PNG.
-static func _export_menu_icon(conf_dir: String) -> bool:
-	var path: String = conf_dir.path_join(MENU_ICON_PATH)
-	if FileAccess.file_exists(path):
-		return true
-	var texture: Texture2D = load(MENU_ICON)
-	var image: Image = texture.get_image() if texture else null
-	if not image:
-		return false
-	ConfLib.ensure_dir_exists(path.get_base_dir())
-	return image.save_png(path) == OK
 
 
 static func _has_menu_button(buttons: Array) -> bool:

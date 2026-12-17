@@ -103,11 +103,9 @@ func _on_import_button_pressed() -> void:
 
 
 func _on_import_file_dialog_completed(path: String) -> void:
-	# If FirstTimeLaunch is open there is no config, so no confirmation is required
-	if not get_node_or_null("/root/Main/FirstTimeLaunch"):
-		var text: String = "This will delete the entire current configuration. Are you sure?"
-		if not await DialogHelper.confirm(text):
-			return
+	var text: String = "This will delete the entire current configuration. Are you sure?"
+	if not await DialogHelper.confirm(text):
+		return
 	_on_confirm_import(path)
 
 

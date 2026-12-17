@@ -64,6 +64,7 @@ func show_menu():
 	_tween = tween_menu(MAX_MENU_MARGIN)
 	clip_contents = false
 	get_node("../ExitAreaButton").visible = true
+	GlobalSignals.menu_opened.emit()
 	await _tween.finished
 	set_menu_min_size(MAX_MENU_MARGIN)
 

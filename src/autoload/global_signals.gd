@@ -6,6 +6,7 @@ signal entered_resize_mode
 signal exited_resize_mode
 signal activated_plugins_changed
 signal menu_open_requested
+signal menu_opened
 
 var edit_state: bool = false
 var resize_state: bool = false

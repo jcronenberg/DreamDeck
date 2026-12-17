@@ -2,7 +2,6 @@
 
 [ext_resource type="Theme" uid="uid://duea6v8sw5cfx" path="res://themes/main_theme.tres" id="1_2gbhf"]
 [ext_resource type="Script" uid="uid://csql3i82i2ja6" path="res://src/layout/layout.gd" id="2_la8x6"]
-[ext_resource type="PackedScene" uid="uid://bi32uf4eygli6" path="res://src/layout/first_time_launch.tscn" id="3_itfh7"]
 [ext_resource type="PackedScene" uid="uid://cmqfrusykgypy" path="res://src/main_menu/main_menu.tscn" id="4_757ro"]
 [ext_resource type="Script" uid="uid://xyckwrysba6h" path="res://src/main_menu/edge_swipe.gd" id="5_edge_swipe"]
 
@@ -26,9 +25,6 @@ script = ExtResource("2_la8x6")
 tab_alignment = 0
 use_hidden_tabs_for_min_size = true
 tabs_visible = false
-
-[node name="FirstTimeLaunch" parent="." unique_id=1956409067 instance=ExtResource("3_itfh7")]
-layout_mode = 1
 
 [node name="EdgeSwipe" type="Control" parent="." unique_id=970350204]
 layout_mode = 1

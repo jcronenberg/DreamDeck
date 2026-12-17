@@ -63,14 +63,7 @@ func _update_empty_overlay() -> void:
 		if child is LayoutPanel and not child.is_queued_for_deletion():
 			has_panels = true
 			break
-	var first_time_launch: Node = get_node_or_null("/root/Main/FirstTimeLaunch")
-	var first_launch_shown: bool = (
-		first_time_launch != null and not first_time_launch.is_queued_for_deletion()
-	)
-
-	_empty_overlay.visible = (
-		GlobalSignals.get_edit_state() and not has_panels and not first_launch_shown
-	)
+	_empty_overlay.visible = GlobalSignals.get_edit_state() and not has_panels
 	_empty_overlay.position = position
 	_empty_overlay.size = size
 
@@ -84,8 +77,7 @@ func serialize() -> Dictionary:
 
 
 func load_layout() -> bool:
-	# Just return true when config doesn't yet exist
-	# as then first time launch helper does the rest
+	# ConfigLoader writes a default layout, so this only starts empty if writing it failed.
 	if not FileAccess.file_exists(_conf_path):
 		return true
 
@@ -102,12 +94,6 @@ func load_layout() -> bool:
 	if not config.has("Layout") or not config.has("Panels"):
 		return true
 
-	# If we are here we have a valid existing configuration, so we can
-	# delete the first time launch helper
-	var first_time_launch: Control = get_node_or_null("/root/Main/FirstTimeLaunch")
-	if first_time_launch:
-		first_time_launch.queue_free()
-
 	# Layout setup from config
 	_layout.from_dict(config["Layout"])
 	for panel in config["Panels"]:
@@ -119,10 +105,6 @@ func load_layout() -> bool:
 
 
 func add_panel(panel_config: Dictionary):
-	# When the first panel gets added here we can delete the first time launch helper
-	if get_node_or_null("/root/Main/FirstTimeLaunch"):
-		get_node("/root/Main/FirstTimeLaunch").queue_free()
-
 	var panel_instance: LayoutPanel = LAYOUT_PANEL.instantiate()
 	add_child(panel_instance)
 	panel_instance.deserialize(panel_config)

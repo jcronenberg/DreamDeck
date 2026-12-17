@@ -13,6 +13,15 @@ const TAP_SLOP: float = 20.0
 const NO_POINTER: int = -2
 const MOUSE_POINTER: int = -1
 
+# First-launch hint: a hand swiping in from the edge once every period, until the menu opens.
+const HINT_PERIOD: float = 2.5
+const HINT_SWIPE_TIME: float = 1.0
+const HINT_HAND: Texture2D = preload("res://resources/icons/swipe_hand.svg")
+const HINT_HAND_HEIGHT: float = 64.0
+## Where the fingertip is in the hand texture, in its pixels.
+const HINT_FINGERTIP: Vector2 = Vector2(38, 12)
+const HINT_EDGE_INSET: float = 12.0
+
 # 1.0 when the menu sits on the left edge, -1.0 when on the right.
 var _dir: float = 1.0
 var _pointer: int = NO_POINTER
@@ -21,6 +30,8 @@ var _start_time: int
 var _opened: bool = false
 # While a passed-on tap is in flight the strip lets presses through, until this pointer's release.
 var _passing_pointer: int = NO_POINTER
+# Seconds into the hint's current period, negative while it's off.
+var _hint_time: float = -1.0
 
 
 func _ready() -> void:
@@ -28,6 +39,12 @@ func _ready() -> void:
 	ConfigLoader.config.config_changed.connect(_apply_config)
 	get_viewport().size_changed.connect(_apply_config)
 	_apply_config()
+
+	set_process(false)
+	if ConfigLoader.first_launch:
+		_hint_time = 0.0
+		set_process(true)
+		GlobalSignals.menu_opened.connect(_hide_hint, CONNECT_ONE_SHOT)
 
 
 func _apply_config() -> void:
@@ -39,6 +56,33 @@ func _apply_config() -> void:
 		offset_right = strip_width
 	else:
 		offset_left = -strip_width
+
+
+func _process(delta: float) -> void:
+	_hint_time = fmod(_hint_time + delta, HINT_PERIOD)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _hint_time < 0.0 or _hint_time > HINT_SWIPE_TIME:
+		return
+	var t: float = _hint_time / HINT_SWIPE_TIME
+	var distance: float = get_viewport_rect().size.x * OPEN_DISTANCE_RATIO
+	var start_x: float = HINT_EDGE_INSET if _dir > 0 else size.x - HINT_EDGE_INSET
+	var start: Vector2 = Vector2(start_x, size.y / 2.0)
+	var tip: Vector2 = start + Vector2(_dir * distance * ease(t, 0.4), 0.0)
+	var alpha: float = sin(PI * t)
+	draw_line(start, tip, Color(1, 1, 1, 0.4 * alpha), 3.0, true)
+	var hand_scale: float = HINT_HAND_HEIGHT / HINT_HAND.get_height()
+	var hand_pos: Vector2 = tip - HINT_FINGERTIP * hand_scale
+	var hand_rect: Rect2 = Rect2(hand_pos, HINT_HAND.get_size() * hand_scale)
+	draw_texture_rect(HINT_HAND, hand_rect, false, Color(1, 1, 1, alpha))
+
+
+func _hide_hint() -> void:
+	_hint_time = -1.0
+	set_process(false)
+	queue_redraw()
 
 
 func _has_point(point: Vector2) -> bool:

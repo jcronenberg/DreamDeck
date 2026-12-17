@@ -13,6 +13,8 @@ const UI_SCALE_MAX: float = 3.0
 
 var conf_dir: String = ArgumentParser.get_conf_dir()
 var config: Config = Config.new()
+## Whether the config had no layout yet, so it got the default one.
+var first_launch: bool = false
 
 
 func _ready():
@@ -73,6 +75,7 @@ func load_config() -> void:
 	# Also here rather than only at startup, since an imported backup can still have a sidebar.
 	SidebarMigration.run(conf_dir)
 	config.load_config()
+	first_launch = DefaultLayout.create_if_missing(conf_dir, config.get_as_dict())
 	_handle_config()
 
 
