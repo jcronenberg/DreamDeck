@@ -7,6 +7,9 @@ signal button_changed
 const LONG_PRESS_FILL_COLOR: Color = Color(1, 1, 1, 0.15)
 ## Part of the long press time that passes before the fill shows, so normal presses don't flash it.
 const LONG_PRESS_FILL_DELAY: float = 0.75
+# Icon-only padding, shrunk on small buttons where a fixed one would leave no room for the icon.
+const ICON_PADDING: float = 20.0
+const ICON_PADDING_RATIO: float = 0.15
 
 ## The [Macroboard] a button was/is being dragged on.
 ## Used by [Macroboard] to decide if button has moved from a different one.
@@ -38,6 +41,7 @@ func _ready() -> void:
 	# Required for dragging to work
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	gui_input.connect(_on_gui_input)
+	resized.connect(_update_icon_padding)
 
 	apply_change()
 
@@ -143,19 +147,28 @@ func set_image() -> void:
 
 
 func show_only_icon() -> void:
-	$Icon.offset_bottom = -20
-	$Icon.offset_left = 20
-	$Icon.offset_right = -20
+	_update_icon_padding()
 	$AppName.visible = false
 	$AppName.set_autowrap_mode(true)
 
 
 func show_name_with_icon() -> void:
+	$Icon.offset_top = 20
 	$Icon.offset_bottom = -50
 	$Icon.offset_left = 35
 	$Icon.offset_right = -35
 	$AppName.text = _button_label
 	$AppName.visible = true
+
+
+func _update_icon_padding() -> void:
+	if _show_button_label:
+		return
+	var padding: float = minf(ICON_PADDING, minf(size.x, size.y) * ICON_PADDING_RATIO)
+	$Icon.offset_left = padding
+	$Icon.offset_top = padding
+	$Icon.offset_right = -padding
+	$Icon.offset_bottom = -padding
 
 
 func set_bg_color(bg_color: Color) -> void:
