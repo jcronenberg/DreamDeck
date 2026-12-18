@@ -134,7 +134,7 @@ func _pointer_down(index: int, pointer_position: Vector2) -> void:
 		# A second mouse press means its release got lost somewhere.
 		if index == MOUSE_POINTER:
 			_pointer_up(index, pointer_position, true)
-		# The Touch plugin repeats presses while a finger rests.
+		# Touch plugin versions before 0.3.0 repeat presses while a finger rests.
 		else:
 			return
 
@@ -142,7 +142,8 @@ func _pointer_down(index: int, pointer_position: Vector2) -> void:
 		return
 
 	var control: Control = _header_control_at(pointer_position)
-	if not control:
+	# One pointer drags at a time, a second would move the window by its own offsets.
+	if not control or control in _header_pointers.values():
 		return
 
 	_header_pointers[index] = control

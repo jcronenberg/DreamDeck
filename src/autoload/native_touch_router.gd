@@ -86,8 +86,8 @@ func _claim(event: InputEvent) -> int:
 # [param touch_position]. Later fingers leave the pointer at the first one, so then
 # the window it's over is the best guess, the newest one if they overlap.
 func _window_id_at(touch_position: Vector2) -> int:
-	# The pointer doesn't follow touches the Touch plugin grabbed, and those never
-	# reach X anyway.
+	# Touches the Touch plugin delivers itself are the main window's, and the pointer
+	# doesn't follow them.
 	if _windows.is_empty() or _is_touch_device_grabbed():
 		return 0
 

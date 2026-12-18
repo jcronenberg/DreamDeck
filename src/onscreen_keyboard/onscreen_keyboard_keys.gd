@@ -5,7 +5,8 @@ extends VBoxContainer
 ## [method pointer_up].
 ##
 ## Modifiers latch for the next key on the first tap, lock on the second and
-## release on the third. Fn is one too, but isn't sent: it switches some keys to
+## release on the third. Held down while other keys are pressed, a modifier turns
+## off once let go. Fn is one too, but isn't sent: it switches some keys to
 ## F1-F12, navigation, system and media keys. Esc, Tab, Enter, Backspace and
 ## Space keep working, the other keys go blank.[br]
 ## Pointers (touches and the mouse) are tracked here instead of in the keys: the
@@ -31,6 +32,11 @@ var _pointers: Dictionary[int, OnscreenKeyboardKey] = {}
 # Held keys to the keycode their press sent, so the release matches even if Fn
 # changed meanwhile.
 var _sent_keycodes: Dictionary[OnscreenKeyboardKey, Key] = {}
+# Held modifiers another key was pressed with, which turn off when let go.
+var _used_modifiers: Array[Key] = []
+# Held keys to the modifiers that were latched when they were pressed, which their
+# release turns off.
+var _latched_at_press: Dictionary[OnscreenKeyboardKey, Array] = {}
 
 
 func _init() -> void:
@@ -60,7 +66,8 @@ func pointer_down(index: int, pointer_position: Vector2) -> bool:
 		# A second mouse press means its release got lost somewhere.
 		if index == MOUSE_POINTER:
 			pointer_up(index)
-		# The Touch plugin repeats presses while a finger rests, possibly over a neighbour.
+		# Touch plugin versions before 0.3.0 repeat presses while a finger rests, possibly
+		# over a neighbour.
 		else:
 			return true
 
@@ -93,6 +100,7 @@ func release_all() -> void:
 		pointer_up(index)
 	for modifier in MODIFIERS:
 		_set_modifier_state(modifier, ModifierState.OFF)
+	_used_modifiers.clear()
 
 
 # US QWERTY, 15 units wide.
@@ -210,6 +218,14 @@ func _on_key_down(key: OnscreenKeyboardKey) -> void:
 		return
 
 	_sent_keycodes[key] = keycode
+	var latched: Array[Key] = []
+	for modifier in MODIFIERS:
+		if _modifier_keys[modifier].held and modifier not in _used_modifiers:
+			_used_modifiers.append(modifier)
+		if _modifier_states[modifier] == ModifierState.LATCHED:
+			latched.append(modifier)
+	_latched_at_press[key] = latched
+
 	var event: InputEventKey = _make_event(keycode, true)
 	var character: String = key.shift_text_char if _is_on(KEY_SHIFT) else key.text_char
 	# Like a physical keyboard, Ctrl/Alt/Super combinations don't type text.
@@ -221,15 +237,23 @@ func _on_key_down(key: OnscreenKeyboardKey) -> void:
 
 
 func _on_key_up(key: OnscreenKeyboardKey) -> void:
-	# Modifiers change state on tap, blank keys do nothing.
+	if key.keycode in MODIFIERS:
+		if key.keycode in _used_modifiers:
+			_used_modifiers.erase(key.keycode)
+			_set_modifier_state(key.keycode, ModifierState.OFF)
+		return
+
+	# Blank keys do nothing.
 	if not _sent_keycodes.has(key):
 		return
 
 	key_event.emit(_make_event(_sent_keycodes[key], false))
 	_sent_keycodes.erase(key)
-	for modifier in MODIFIERS:
-		if _modifier_states[modifier] == ModifierState.LATCHED:
+	for modifier: Key in _latched_at_press[key]:
+		var latched: bool = _modifier_states[modifier] == ModifierState.LATCHED
+		if latched and not _modifier_keys[modifier].held:
 			_set_modifier_state(modifier, ModifierState.OFF)
+	_latched_at_press.erase(key)
 
 
 func _cycle_modifier(modifier: Key) -> void:
