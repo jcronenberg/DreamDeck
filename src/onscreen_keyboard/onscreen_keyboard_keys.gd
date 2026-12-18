@@ -5,7 +5,9 @@ extends VBoxContainer
 ## [method pointer_up].
 ##
 ## Modifiers latch for the next key on the first tap, lock on the second and
-## release on the third.[br]
+## release on the third. Fn is one too, but isn't sent: it switches some keys to
+## F1-F12, navigation, system and media keys. Esc, Tab, Enter, Backspace and
+## Space keep working, the other keys go blank.[br]
 ## Pointers (touches and the mouse) are tracked here instead of in the keys: the
 ## key a pointer first pressed owns it until its release, wherever Godot routes
 ## later events.
@@ -16,7 +18,9 @@ signal key_event(event: InputEventKey)
 enum ModifierState { OFF, LATCHED, LOCKED }
 
 const SEPARATION: int = 6
-const MODIFIERS: Array[Key] = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
+# Godot has no keycode for Fn, and it's never sent.
+const KEY_FN: Key = KEY_UNKNOWN
+const MODIFIERS: Array[Key] = [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_FN]
 const MOUSE_POINTER: int = -1
 
 var _modifier_states: Dictionary[Key, ModifierState] = {}
@@ -24,6 +28,9 @@ var _modifier_keys: Dictionary[Key, OnscreenKeyboardKey] = {}
 var _keys: Array[OnscreenKeyboardKey] = []
 # Touch index (or MOUSE_POINTER) to the key it pressed.
 var _pointers: Dictionary[int, OnscreenKeyboardKey] = {}
+# Held keys to the keycode their press sent, so the release matches even if Fn
+# changed meanwhile.
+var _sent_keycodes: Dictionary[OnscreenKeyboardKey, Key] = {}
 
 
 func _init() -> void:
@@ -92,8 +99,14 @@ func release_all() -> void:
 func _layout() -> Array[Array]:
 	var rows: Array[Array] = [[], [], [], [], []]
 
-	for pair in ["`~", "1!", "2@", "3#", "4$", "5%", "6^", "7&", "8*", "9(", "0)", "-_", "=+"]:
-		rows[0].append(_char_key(pair))
+	rows[0].append(_char_key("`~"))
+	var pairs: Array[String] = [
+		"1!", "2@", "3#", "4$", "5%", "6^", "7&", "8*", "9(", "0)", "-_", "=+"
+	]
+	for i in pairs.size():
+		var key: OnscreenKeyboardKey = _char_key(pairs[i])
+		_set_fn(key, (KEY_F1 + i) as Key, "F%d" % (i + 1))
+		rows[0].append(key)
 	rows[0].append(OnscreenKeyboardKey.new(KEY_BACKSPACE, "Backspace", 2.0))
 
 	rows[1].append(OnscreenKeyboardKey.new(KEY_TAB, "Tab", 1.5))
@@ -109,19 +122,44 @@ func _layout() -> Array[Array]:
 	rows[3].append(OnscreenKeyboardKey.new(KEY_SHIFT, "Shift", 3.0))
 	for pair in ["z", "x", "c", "v", "b", "n", "m", ",<", ".>", "/?"]:
 		rows[3].append(_char_key(pair))
-	rows[3].append(_arrow_key(KEY_UP, OnscreenKeyboardKey.Arrow.UP))
-	rows[3].append(OnscreenKeyboardKey.new(KEY_DELETE, "Del"))
+	rows[3].append(_arrow_key(KEY_UP, OnscreenKeyboardKey.Arrow.UP, KEY_PAGEUP, "PgUp"))
+	var delete: OnscreenKeyboardKey = OnscreenKeyboardKey.new(KEY_DELETE, "Del")
+	_set_fn(delete, KEY_INSERT, "Ins")
+	rows[3].append(delete)
 
 	rows[4].append(OnscreenKeyboardKey.new(KEY_CTRL, "Ctrl", 1.25))
 	rows[4].append(OnscreenKeyboardKey.new(KEY_META, "Super", 1.25))
 	rows[4].append(OnscreenKeyboardKey.new(KEY_ALT, "Alt", 1.25))
-	var space: OnscreenKeyboardKey = OnscreenKeyboardKey.new(KEY_SPACE, "", 8.25)
+	var space: OnscreenKeyboardKey = OnscreenKeyboardKey.new(KEY_SPACE, "", 7.25)
 	space.text_char = " "
 	space.shift_text_char = " "
 	rows[4].append(space)
-	rows[4].append(_arrow_key(KEY_LEFT, OnscreenKeyboardKey.Arrow.LEFT))
-	rows[4].append(_arrow_key(KEY_DOWN, OnscreenKeyboardKey.Arrow.DOWN))
-	rows[4].append(_arrow_key(KEY_RIGHT, OnscreenKeyboardKey.Arrow.RIGHT))
+	rows[4].append(OnscreenKeyboardKey.new(KEY_FN, "Fn"))
+	rows[4].append(_arrow_key(KEY_LEFT, OnscreenKeyboardKey.Arrow.LEFT, KEY_HOME, "Home"))
+	rows[4].append(_arrow_key(KEY_DOWN, OnscreenKeyboardKey.Arrow.DOWN, KEY_PAGEDOWN, "PgDn"))
+	rows[4].append(_arrow_key(KEY_RIGHT, OnscreenKeyboardKey.Arrow.RIGHT, KEY_END, "End"))
+
+	# Print Screen, Scroll Lock and Pause sit top right as on a full-size keyboard,
+	# media keys on the bottom row.
+	var fn_keys: Dictionary[String, Array] = {
+		"[": [KEY_PRINT, "PrtSc"],
+		"]": [KEY_SCROLLLOCK, "ScrLk"],
+		"\\": [KEY_PAUSE, "Pause"],
+		"v": [KEY_MEDIAPREVIOUS, "Prev"],
+		"b": [KEY_MEDIAPLAY, "Play"],
+		"n": [KEY_MEDIANEXT, "Next"],
+		"m": [KEY_MEDIASTOP, "Stop"],
+		",": [KEY_VOLUMEMUTE, "Mute"],
+		".": [KEY_VOLUMEDOWN, "Vol-"],
+		"/": [KEY_VOLUMEUP, "Vol+"],
+	}
+	for row in rows:
+		for key: OnscreenKeyboardKey in row:
+			if fn_keys.has(key.text_char):
+				var fn_key: Array = fn_keys[key.text_char]
+				_set_fn(key, fn_key[0], fn_key[1])
+			elif key.keycode in [KEY_ESCAPE, KEY_TAB, KEY_ENTER, KEY_BACKSPACE, KEY_SPACE]:
+				_set_fn(key, key.keycode, key.label)
 
 	return rows
 
@@ -141,10 +179,18 @@ func _char_key(chars: String, width: float = 1.0) -> OnscreenKeyboardKey:
 	return key
 
 
-func _arrow_key(keycode: Key, arrow: OnscreenKeyboardKey.Arrow) -> OnscreenKeyboardKey:
+func _arrow_key(
+	keycode: Key, arrow: OnscreenKeyboardKey.Arrow, fn_keycode: Key, fn_label: String
+) -> OnscreenKeyboardKey:
 	var key: OnscreenKeyboardKey = OnscreenKeyboardKey.new(keycode)
 	key.arrow = arrow
+	_set_fn(key, fn_keycode, fn_label)
 	return key
+
+
+func _set_fn(key: OnscreenKeyboardKey, fn_keycode: Key, fn_label: String) -> void:
+	key.fn_keycode = fn_keycode
+	key.fn_label = fn_label
 
 
 func _key_at(pointer_position: Vector2) -> OnscreenKeyboardKey:
@@ -159,15 +205,28 @@ func _on_key_down(key: OnscreenKeyboardKey) -> void:
 		_cycle_modifier(key.keycode)
 		return
 
-	key_event.emit(_make_event(key, true))
+	var keycode: Key = key.fn_keycode if _is_on(KEY_FN) else key.keycode
+	if keycode == KEY_NONE:
+		return
+
+	_sent_keycodes[key] = keycode
+	var event: InputEventKey = _make_event(keycode, true)
+	var character: String = key.shift_text_char if _is_on(KEY_SHIFT) else key.text_char
+	# Like a physical keyboard, Ctrl/Alt/Super combinations don't type text.
+	var combination: bool = _is_on(KEY_CTRL) or _is_on(KEY_ALT) or _is_on(KEY_META)
+	# Only a key's own function types text, so Space still does on the Fn layer.
+	if keycode == key.keycode and character != "" and not combination:
+		event.unicode = character.unicode_at(0)
+	key_event.emit(event)
 
 
 func _on_key_up(key: OnscreenKeyboardKey) -> void:
-	# Modifiers change state on tap.
-	if key.keycode in MODIFIERS:
+	# Modifiers change state on tap, blank keys do nothing.
+	if not _sent_keycodes.has(key):
 		return
 
-	key_event.emit(_make_event(key, false))
+	key_event.emit(_make_event(_sent_keycodes[key], false))
+	_sent_keycodes.erase(key)
 	for modifier in MODIFIERS:
 		if _modifier_states[modifier] == ModifierState.LATCHED:
 			_set_modifier_state(modifier, ModifierState.OFF)
@@ -189,10 +248,13 @@ func _set_modifier_state(modifier: Key, state: ModifierState) -> void:
 	var is_on: bool = state != ModifierState.OFF
 
 	if was_on != is_on:
-		key_event.emit(_make_base_event(modifier, is_on))
-		if modifier == KEY_SHIFT:
+		if modifier != KEY_FN:
+			key_event.emit(_make_event(modifier, is_on))
+		if modifier in [KEY_SHIFT, KEY_FN]:
+			# Modifier keys keep their label, it shows whether they're locked.
 			for key in _keys:
-				key.set_shifted(is_on)
+				if key.keycode not in MODIFIERS:
+					key.show_layer(_is_on(KEY_SHIFT), _is_on(KEY_FN))
 
 	var modifier_key: OnscreenKeyboardKey = _modifier_keys.get(modifier)
 	if modifier_key:
@@ -205,17 +267,7 @@ func _is_on(modifier: Key) -> bool:
 	return _modifier_states[modifier] != ModifierState.OFF
 
 
-func _make_event(key: OnscreenKeyboardKey, pressed: bool) -> InputEventKey:
-	var event: InputEventKey = _make_base_event(key.keycode, pressed)
-	var character: String = key.shift_text_char if _is_on(KEY_SHIFT) else key.text_char
-	# Like a physical keyboard, Ctrl/Alt/Super combinations don't type text.
-	var combination: bool = _is_on(KEY_CTRL) or _is_on(KEY_ALT) or _is_on(KEY_META)
-	if pressed and character != "" and not combination:
-		event.unicode = character.unicode_at(0)
-	return event
-
-
-func _make_base_event(keycode: Key, pressed: bool) -> InputEventKey:
+func _make_event(keycode: Key, pressed: bool) -> InputEventKey:
 	var event: InputEventKey = InputEventKey.new()
 	event.keycode = keycode
 	event.physical_keycode = keycode

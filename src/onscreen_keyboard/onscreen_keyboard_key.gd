@@ -11,6 +11,9 @@ var shift_label: String = ""
 ## The character typed, empty for keys that don't type any.
 var text_char: String = ""
 var shift_text_char: String = ""
+## The key sent while Fn is on, KEY_NONE if the key does nothing then.
+var fn_keycode: Key = KEY_NONE
+var fn_label: String = ""
 var width: float = 1.0
 var arrow: Arrow = Arrow.NONE
 ## Whether a pointer currently holds the key down.
@@ -23,6 +26,8 @@ var active: bool = false:
 	set(value):
 		active = value
 		_update_pressed()
+
+var _fn_shown: bool = false
 
 
 func _init(init_keycode: Key = KEY_NONE, init_label: String = "", init_width: float = 1.0) -> void:
@@ -41,13 +46,18 @@ func _init(init_keycode: Key = KEY_NONE, init_label: String = "", init_width: fl
 	size_flags_stretch_ratio = width
 
 
-## Shows the shifted or unshifted label.
-func set_shifted(shifted: bool) -> void:
-	text = shift_label if shifted else label
+## Shows the label for the active Shift and Fn state.
+func show_layer(shifted: bool, fn: bool) -> void:
+	_fn_shown = fn
+	if fn:
+		text = fn_label
+	else:
+		text = shift_label if shifted else label
+	queue_redraw()
 
 
 func _draw() -> void:
-	if arrow == Arrow.NONE:
+	if arrow == Arrow.NONE or _fn_shown:
 		return
 
 	# The theme's font has no arrow glyphs.
