@@ -31,6 +31,8 @@ func exec_cmd(blocking: bool, command: String) -> bool:
 
 	if blocking:
 		var args: Array = split_command(command)
+		if args.is_empty():
+			return false
 		var cmd: String = args[0]
 		args.remove_at(0)
 		var output: Array = []
@@ -50,6 +52,8 @@ func exec_cmd(blocking: bool, command: String) -> bool:
 		_process_pool[cmd_proc] = threads
 	else:
 		var args: Array = split_command(command)
+		if args.is_empty():
+			return false
 		var cmd: String = args[0]
 		args.remove_at(0)
 		return OS.create_process(cmd, args) != -1
@@ -89,12 +93,16 @@ static func print_dbg_msg(command: String, msg: String, color_code: String = "wh
 	)
 
 
+## Splits [param command] into the program and its arguments at spaces. Quotes and backslashes
+## keep spaces in an argument. Repeated spaces don't make empty arguments, quoted empty strings do.
 static func split_command(command: String) -> Array:
 	if not command.contains('"') and not command.contains("'") and not command.contains("\\"):
-		return command.split(" ")
+		return command.split(" ", false)
 
 	var args: Array[String] = []
 	var current_arg: String = ""
+	# Separate from current_arg being empty, so "" stays an argument.
+	var arg_started: bool = false
 	var quote_char: String
 	var in_quotes: bool = false
 	var escape_next: bool = false
@@ -105,7 +113,9 @@ static func split_command(command: String) -> Array:
 			escape_next = false
 		elif c == "\\":
 			escape_next = true
+			arg_started = true
 		elif c == '"' or c == "'":
+			arg_started = true
 			if in_quotes:
 				if c == quote_char:
 					in_quotes = false
@@ -115,13 +125,16 @@ static func split_command(command: String) -> Array:
 				in_quotes = true
 				quote_char = c
 		elif c == " " and not in_quotes:
-			if current_arg != "":
+			if arg_started:
 				args.append(current_arg)
 				current_arg = ""
+				arg_started = false
 		else:
 			current_arg += c
+			arg_started = true
 
-	args.append(current_arg)
+	if arg_started:
+		args.append(current_arg)
 	return args
 
 
@@ -135,9 +148,10 @@ class CommandProcess:
 	func exec_cmd() -> Array[Thread]:
 		@warning_ignore("static_called_on_instance")
 		var args: Array = BuiltinController.split_command(command)
-		var cmd: String = args[0]
-		args.remove_at(0)
-		var process: Dictionary = OS.execute_with_pipe(cmd, args)
+		var process: Dictionary = {}
+		if not args.is_empty():
+			var cmd: String = args.pop_front()
+			process = OS.execute_with_pipe(cmd, args)
 		if process == {}:
 			@warning_ignore("static_called_on_instance")
 			BuiltinController.print_dbg_msg(command, "Failed to execute", "red")
