@@ -4,7 +4,8 @@ extends Node
 ## Uses the OS keyboard where Godot supports one, otherwise a custom
 ## always-on-top [OnscreenKeyboardWindow]. Key events go to DreamDeck itself,
 ## unless a plugin took them over via [method set_key_handler] (e.g. to type
-## natively into other applications).[br]
+## natively into other applications). Keyboard panels ([KeyboardPanel]) send
+## their keys through here as well.[br]
 ## Must be called from the main thread.
 
 signal opened
@@ -100,9 +101,10 @@ func has_key_handler() -> bool:
 	return _key_handler.is_valid()
 
 
-# Called by the keyboard window for every key press and release.
-func _send_key(event: InputEventKey) -> void:
-	if _key_handler.is_valid():
+## Sends a key press or release of an on-screen keyboard, to the key handler if
+## one is set, otherwise to DreamDeck. [param dreamdeck_only] skips the handler.
+func send_key(event: InputEventKey, dreamdeck_only: bool = false) -> void:
+	if _key_handler.is_valid() and not dreamdeck_only:
 		_key_handler.call(event)
 		return
 
@@ -127,7 +129,7 @@ func _open() -> void:
 		return
 
 	_window = OnscreenKeyboardWindow.new(_get_main_window_screen(), _load_offset())
-	_window.key_event.connect(_send_key)
+	_window.key_event.connect(send_key)
 	_window.close_requested.connect(close)
 	_window.moved.connect(_save_offset)
 	add_child(_window)

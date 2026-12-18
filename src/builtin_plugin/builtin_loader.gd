@@ -9,6 +9,7 @@ func _init() -> void:
 	plugin_name = "DreamDeck"
 	scenes = {
 		"Panel Group": "res://src/builtin_plugin/panel_group/panel_group.tscn",
+		"Keyboard": "res://src/builtin_plugin/keyboard/keyboard_panel.tscn",
 	}
 
 

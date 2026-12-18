@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/builtin_plugin/keyboard/keyboard_panel.gd" id="1_kbp01"]
+
+[node name="KeyboardPanel" type="Control"]
+layout_mode = 3
+anchors_preset = 0
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("1_kbp01")

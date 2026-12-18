@@ -1,7 +1,7 @@
 class_name OnscreenKeyboardKey
 extends Button
-## A key of the [OnscreenKeyboardWindow]. Only displays the key, input is handled
-## by the window.
+## A key of the on-screen keyboard. Only displays the key, input is handled by
+## [OnscreenKeyboardKeys].
 
 enum Arrow { NONE, LEFT, UP, RIGHT, DOWN }
 
